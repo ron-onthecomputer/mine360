@@ -1,0 +1,3 @@
+/* The theme lives in @mine360/ui; apps only add their own sources for class scanning. */
+@import "@mine360/ui/globals.css";
+@source "./";

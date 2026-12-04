@@ -1,0 +1,15 @@
+# Nightly database backup (triggered by mine360-backup.timer). See docs/runbook-backend.md.
+[Unit]
+Description=Mine360 database backup
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=mine360
+Group=mine360
+WorkingDirectory=/opt/mine360/backend
+EnvironmentFile=/etc/mine360/api.env
+Environment=BACKUP_DIR=/var/backups/mine360
+Environment=RETAIN_DAYS=14
+ExecStart=/opt/mine360/infra/scripts/backup.sh

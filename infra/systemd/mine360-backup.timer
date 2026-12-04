@@ -1,0 +1,12 @@
+# Runs the backup every night at 02:00 site time (the server clock should be Africa/Harare or UTC;
+# 00:00 UTC is 02:00 in Harare).
+[Unit]
+Description=Nightly Mine360 database backup
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 UTC
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

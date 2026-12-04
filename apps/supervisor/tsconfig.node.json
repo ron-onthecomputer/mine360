@@ -1,0 +1,4 @@
+{
+  "extends": "@mine360/config/tsconfig.node.json",
+  "include": ["vite.config.ts", "pwa-assets.config.ts"]
+}

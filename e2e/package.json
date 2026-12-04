@@ -1,0 +1,24 @@
+{
+  "name": "@mine360/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "pwa:check": "node scripts/check-pwa.mjs",
+    "capture": "node scripts/capture.mjs",
+    "a11y": "playwright test -c playwright.capture.config.ts a11y-scan",
+    "compare": "node scripts/compare.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@mine360/config": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.19.4",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.3"
+  }
+}

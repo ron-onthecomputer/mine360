@@ -1,0 +1,10 @@
+{
+  "extends": "@mine360/config/tsconfig.react.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "paths": {
+      "@mine360/ui/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}

@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+minimumReleaseAgeExclude:
+  - '@types/react@19.3.3'
+  - lucide-react@1.81.0
+  - vite@8.4.0
+  - msw@3.0.8

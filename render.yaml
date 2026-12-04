@@ -1,0 +1,42 @@
+# Render blueprint for the Mine360 API (free plan). The database is on Neon (free); see DEPLOY.md.
+services:
+  - type: web
+    name: mine360-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    # Migrations run on every start, then one uvicorn worker (the broadcaster and simulators are in-process).
+    startCommand: uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*' --ws-ping-interval 25
+    healthCheckPath: /api/v1/healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: RS256
+      - key: JWT_PRIVATE_KEY_FILE
+        value: /etc/secrets/jwt_private.pem
+      - key: JWT_PUBLIC_KEY_FILE
+        value: /etc/secrets/jwt_public.pem
+      - key: CORS_ORIGINS
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: SEED_DEMO
+        value: "false"
+      - key: SIMULATORS
+        value: "true"
+      - key: DEFAULT_TIMEZONE
+        value: Africa/Harare
+      - key: UPLOAD_DIR
+        value: /tmp/mine360-uploads

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-density="touch">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Section supervisors: shift board, attendance, deployments and cash." />
+    <title>Mine360 Supervisor</title>
+    <script>
+      // Apply the saved theme before first paint (same key as ThemeProvider) to avoid a flash.
+      (function () {
+        try {
+          var t = localStorage.getItem("mine360-theme") || "light";
+          var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Shown until the app has loaded (replaced by React). No h1: the page's own h1 comes with it. -->
+      <div class="flex min-h-dvh flex-col items-center justify-center gap-2 p-4 text-center">
+        <p class="text-2xl font-bold">Mine360 Supervisor</p>
+        <p role="status" class="text-muted-foreground">Loading…</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "@mine360/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Axios instance, interceptors, endpoint functions, TanStack Query hooks and query keys",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./endpoint-list": "./src/endpoint-list.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@mine360/config": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.15.0",
+    "jsdom": "^31.0.1",
+    "msw": "^3.0.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@mine360/schemas": "workspace:*",
+    "axios": "^1.21.1",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.100.0",
+    "react": "^19.0.0",
+    "react-hook-form": "^7.60.0"
+  }
+}

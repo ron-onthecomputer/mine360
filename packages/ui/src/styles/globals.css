@@ -1,0 +1,372 @@
+/*
+ * Mine360 theme v2 — single source of colour, type, shape and density tokens for every app.
+ * See design-system/MASTER.md (v2). Apps import this file and never define their own colour
+ * tokens; pages use semantic utilities (bg-card, text-muted-foreground) and the Tailwind scale.
+ * All text pairs are >= 4.5:1 (WCAG AA) in both themes; input borders and focus rings >= 3:1.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Google Sans (UI) and Google Sans Code (machine codes, IDs): latin only, self-hosted for offline use. */
+@import "@fontsource/google-sans/latin-400.css";
+@import "@fontsource/google-sans/latin-500.css";
+@import "@fontsource/google-sans/latin-600.css";
+@import "@fontsource/google-sans/latin-700.css";
+@import "@fontsource/google-sans-code/latin-400.css";
+@import "@fontsource/google-sans-code/latin-500.css";
+
+/* Scan the shared UI, auth (login, wrong-workspace screens) and map (Live Map) packages; each app's
+   own sources are detected automatically. */
+@source "../";
+@source "../../../auth/src";
+@source "../../../map/src";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Named grid templates, so pages need no arbitrary values (MASTER.md v2 §4.4). */
+@utility grid-cols-label {
+  /* <dl> rows: the label takes what it needs, the value the rest. */
+  grid-template-columns: auto minmax(0, 1fr);
+}
+@utility grid-cols-fill-auto {
+  /* Content, then a column that fits its control (a button, a badge). */
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@utility grid-cols-main-side {
+  /* A form, then a side panel (the release preview). */
+  grid-template-columns: minmax(0, 1fr) --spacing(80);
+}
+@utility grid-cols-row-head {
+  /* Timeline rows: a fixed row heading, then the timeline. */
+  grid-template-columns: --spacing(32) minmax(0, 1fr);
+}
+/* Density: field apps set <html data-density="touch">, desktop apps data-density="compact". */
+@custom-variant touch (&:where([data-density="touch"] *));
+@custom-variant compact (&:where([data-density="compact"] *));
+
+@theme inline {
+  --font-sans: "Google Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "Google Sans Code", ui-monospace, "Cascadia Mono", monospace;
+
+  /* Control heights follow the density mode: h-control, size-control-sm, … */
+  --spacing-control-xs: var(--control-h-xs);
+  --spacing-control-sm: var(--control-h-sm);
+  --spacing-control: var(--control-h);
+  --spacing-control-lg: var(--control-h-lg);
+  --spacing-row: var(--row-h);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-accent-blue: var(--accent-blue);
+  --color-accent-blue-soft: var(--accent-blue-soft);
+  --color-accent-blue-soft-foreground: var(--accent-blue-soft-foreground);
+  --color-accent-lime: var(--accent-lime);
+  --color-accent-lime-foreground: var(--accent-lime-foreground);
+  --color-accent-lime-soft: var(--accent-lime-soft);
+  --color-accent-sage: var(--accent-sage);
+  --color-accent-sage-foreground: var(--accent-sage-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+
+  /* Evidence source (INV-02) and estimate kind (INV-11) badge colours. Solid fills take
+     --on-solid text; on page backgrounds they are valid text/outline colours. */
+  --color-on-solid: var(--on-solid);
+  --color-source-camera: var(--source-camera);
+  --color-source-gps: var(--source-gps);
+  --color-source-manual: var(--source-manual);
+  --color-source-system: var(--source-system);
+  --color-estimate-expected: var(--estimate-expected);
+  --color-estimate-camera: var(--estimate-camera);
+  --color-estimate-gps: var(--estimate-gps);
+  --color-estimate-forecast: var(--estimate-forecast);
+  --color-estimate-measured: var(--estimate-measured);
+  --color-simulated: var(--simulated);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Shape (MASTER.md v2 §4): shells round, data square. --radius is 0, so rounded-sm/md/lg (what
+     shadcn primitives and data elements use) are square. rounded-xl/2xl/3xl keep Tailwind's
+     defaults for surfaces (cards, overlays: rounded-2xl; tooltips: rounded-xl); pills rounded-full. */
+  --radius-xs: calc(var(--radius) * 0.3);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+
+  /* Elevation: shadow-card (cards, with ring-1 ring-border) and shadow-overlay (menus, dialogs). */
+  --shadow-card: var(--elevation-card);
+  --shadow-overlay: var(--elevation-overlay);
+}
+
+/* Compact density (management, admin) — the default. */
+:root {
+  --radius: 0;
+  --control-h-xs: 1.5rem; /* 24px — WCAG 2.2 minimum pointer target */
+  --control-h-sm: 2rem; /* 32px */
+  --control-h: 2.25rem; /* 36px */
+  --control-h-lg: 2.75rem; /* 44px */
+  --row-h: 2.25rem; /* dense table rows */
+}
+
+/* Touch density (employee, supervisor): every control is at least 44px. */
+[data-density="touch"] {
+  --control-h-xs: 2.75rem;
+  --control-h-sm: 2.75rem;
+  --control-h: 2.75rem; /* 44px */
+  --control-h-lg: 3.25rem; /* 52px — primary field actions */
+  --row-h: 3rem;
+}
+
+/*
+ * Colour tokens (MASTER.md v2 §2). Surfaces and accents are Tailwind palette variables; status,
+ * evidence (INV-02, INV-11) and simulated (INV-25) colours keep their verified v1 values.
+ * Run `pnpm contrast` after any change: every pair in MASTER.md §2 is checked in both themes.
+ */
+:root {
+  --on-solid: var(--color-white);
+  --background: var(--color-zinc-100); /* the grey canvas behind the cards */
+  --foreground: var(--color-zinc-950);
+  --card: var(--color-white);
+  --card-foreground: var(--color-zinc-950);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-zinc-950);
+  --primary: var(--color-zinc-900); /* near-black: primary button, active top-nav pill */
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-zinc-100);
+  --secondary-foreground: var(--color-zinc-900);
+  --muted: var(--color-zinc-50); /* wells, table header, tab track, filled inputs */
+  --muted-foreground: var(--color-zinc-600);
+  --accent: var(--color-zinc-100); /* neutral hover */
+  --accent-foreground: var(--color-zinc-900);
+  --border: var(--color-zinc-200); /* hairlines only */
+  --input: var(--color-zinc-500); /* control borders, >= 3:1 */
+  --ring: var(--color-blue-600);
+  --brand: var(--color-orange-500); /* logo mark and the notification count only */
+  --brand-foreground: var(--color-zinc-950);
+  --accent-blue: var(--color-blue-600); /* links, selection, focus */
+  --accent-blue-soft: var(--color-blue-50);
+  --accent-blue-soft-foreground: var(--color-blue-900);
+  --accent-lime: var(--color-lime-300); /* indicator bars, meter fills: fill only */
+  --accent-lime-foreground: var(--color-lime-950);
+  --accent-lime-soft: var(--color-lime-50);
+  --accent-sage: oklch(0.53 0.04 150); /* section and work-area chips (Tailwind has no sage) */
+  --accent-sage-foreground: var(--color-white);
+  --destructive: oklch(0.505 0.190 27.5); /* red-700 #B91C1C */
+  --destructive-foreground: oklch(1.000 0 0);
+  --success: oklch(0.527 0.137 150.1); /* #15803D */
+  --success-foreground: oklch(1.000 0 0);
+  --success-soft: oklch(0.962 0.043 156.7); /* #DCFCE7 */
+  --success-soft-foreground: oklch(0.393 0.090 152.5); /* #14532D */
+  --warning: oklch(0.555 0.146 49.0); /* #B45309 */
+  --warning-foreground: oklch(1.000 0 0);
+  --warning-soft: oklch(0.962 0.058 95.6); /* #FEF3C7 */
+  --warning-soft-foreground: oklch(0.414 0.105 45.9); /* #78350F */
+  --info: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --info-foreground: oklch(1.000 0 0);
+  --info-soft: oklch(0.932 0.032 255.6); /* #DBEAFE */
+  --info-soft-foreground: oklch(0.379 0.138 265.5); /* #1E3A8A */
+  --danger-soft: oklch(0.936 0.031 17.7); /* #FEE2E2 */
+  --danger-soft-foreground: oklch(0.396 0.133 25.7); /* #7F1D1D */
+  --source-camera: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --source-gps: oklch(0.511 0.086 186.4); /* #0F766E */
+  --source-manual: oklch(0.473 0.125 46.2); /* #92400E */
+  --source-system: oklch(0.446 0.037 257.3); /* #475569 */
+  --estimate-expected: oklch(0.446 0.037 257.3); /* #475569 */
+  --estimate-camera: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --estimate-gps: oklch(0.511 0.086 186.4); /* #0F766E */
+  --estimate-forecast: oklch(0.496 0.237 301.9); /* #7E22CE */
+  --estimate-measured: oklch(0.527 0.137 150.1); /* #15803D */
+  --simulated: oklch(0.518 0.226 323.9); /* #A21CAF */
+  --chart-1: oklch(0.488 0.217 264.4); /* #1D4ED8 */
+  --chart-2: oklch(0.553 0.174 38.4); /* #C2410C */
+  --chart-3: oklch(0.511 0.086 186.4); /* #0F766E */
+  --chart-4: oklch(0.496 0.237 301.9); /* #7E22CE */
+  --chart-5: oklch(0.554 0.121 66.4); /* #A16207 */
+  --sidebar: var(--color-white);
+  --sidebar-foreground: var(--color-zinc-950);
+  --sidebar-primary: var(--color-zinc-900);
+  --sidebar-primary-foreground: var(--color-white);
+  --sidebar-accent: var(--color-blue-50);
+  --sidebar-accent-foreground: var(--color-blue-900);
+  --sidebar-border: var(--color-zinc-200);
+  --sidebar-ring: var(--color-blue-600);
+  /* Elevation: Tailwind's shadow-xs (cards) and shadow-lg (overlays), tinted zinc-950. */
+  --elevation-card: 0 1px 2px 0 rgb(9 9 11 / 0.05), 0 1px 3px 0 rgb(9 9 11 / 0.04);
+  --elevation-overlay: 0 10px 15px -3px rgb(9 9 11 / 0.1), 0 4px 6px -4px rgb(9 9 11 / 0.1);
+}
+
+.dark {
+  color-scheme: dark;
+  --on-solid: var(--color-zinc-950);
+  --background: var(--color-zinc-950);
+  --foreground: var(--color-zinc-100);
+  --card: var(--color-zinc-900);
+  --card-foreground: var(--color-zinc-100);
+  --popover: var(--color-zinc-900);
+  --popover-foreground: var(--color-zinc-100);
+  --primary: var(--color-zinc-100); /* light pill */
+  --primary-foreground: var(--color-zinc-950);
+  --secondary: var(--color-zinc-800);
+  --secondary-foreground: var(--color-zinc-100);
+  --muted: var(--color-zinc-800);
+  --muted-foreground: var(--color-zinc-400);
+  --accent: var(--color-zinc-800);
+  --accent-foreground: var(--color-zinc-100);
+  --border: var(--color-zinc-800);
+  --input: var(--color-zinc-500);
+  --ring: var(--color-blue-400);
+  --brand: var(--color-orange-400);
+  --brand-foreground: var(--color-zinc-950);
+  --accent-blue: var(--color-blue-400);
+  --accent-blue-soft: var(--color-blue-950);
+  --accent-blue-soft-foreground: var(--color-blue-200);
+  --accent-lime: var(--color-lime-300);
+  --accent-lime-foreground: var(--color-lime-950);
+  --accent-lime-soft: var(--color-lime-950);
+  --accent-sage: oklch(0.66 0.05 150);
+  --accent-sage-foreground: var(--color-zinc-950);
+  --destructive: oklch(0.711 0.166 22.2); /* #F87171 */
+  --destructive-foreground: var(--color-zinc-950);
+  --success: oklch(0.800 0.182 151.7); /* #4ADE80 */
+  --success-foreground: var(--color-zinc-950);
+  --success-soft: oklch(0.266 0.063 152.9); /* #052E16 */
+  --success-soft-foreground: oklch(0.925 0.081 156.0); /* #BBF7D0 */
+  --warning: oklch(0.837 0.164 84.4); /* #FBBF24 */
+  --warning-foreground: var(--color-zinc-950);
+  --warning-soft: oklch(0.279 0.074 45.6); /* #451A03 */
+  --warning-soft-foreground: oklch(0.924 0.115 95.7); /* #FDE68A */
+  --info: oklch(0.714 0.143 254.6); /* #60A5FA */
+  --info-foreground: var(--color-zinc-950);
+  --info-soft: oklch(0.282 0.087 267.9); /* #172554 */
+  --info-soft-foreground: oklch(0.882 0.057 254.1); /* #BFDBFE */
+  --danger-soft: oklch(0.258 0.089 26.0); /* #450A0A */
+  --danger-soft-foreground: oklch(0.885 0.059 18.3); /* #FECACA */
+  --source-camera: oklch(0.714 0.143 254.6); /* #60A5FA */
+  --source-gps: oklch(0.785 0.133 181.9); /* #2DD4BF */
+  --source-manual: oklch(0.837 0.164 84.4); /* #FBBF24 */
+  --source-system: oklch(0.869 0.020 252.9); /* #CBD5E1 */
+  --estimate-expected: oklch(0.869 0.020 252.9); /* #CBD5E1 */
+  --estimate-camera: oklch(0.714 0.143 254.6); /* #60A5FA */
+  --estimate-gps: oklch(0.785 0.133 181.9); /* #2DD4BF */
+  --estimate-forecast: oklch(0.827 0.108 306.4); /* #D8B4FE */
+  --estimate-measured: oklch(0.800 0.182 151.7); /* #4ADE80 */
+  --simulated: oklch(0.833 0.132 321.4); /* #F0ABFC */
+  --chart-1: oklch(0.714 0.143 254.6); /* #60A5FA */
+  --chart-2: oklch(0.758 0.159 55.9); /* #FB923C */
+  --chart-3: oklch(0.785 0.133 181.9); /* #2DD4BF */
+  --chart-4: oklch(0.722 0.177 305.5); /* #C084FC */
+  --chart-5: oklch(0.861 0.173 91.9); /* #FACC15 */
+  --sidebar: var(--color-zinc-900);
+  --sidebar-foreground: var(--color-zinc-100);
+  --sidebar-primary: var(--color-zinc-100);
+  --sidebar-primary-foreground: var(--color-zinc-950);
+  --sidebar-accent: var(--color-blue-950);
+  --sidebar-accent-foreground: var(--color-blue-200);
+  --sidebar-border: var(--color-zinc-800);
+  --sidebar-ring: var(--color-blue-400);
+  /* Depth comes from bg-card on bg-background and the ring; cards carry no shadow. */
+  --elevation-card: 0 0 #0000;
+  --elevation-overlay: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    min-height: 100dvh;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  /* Field apps: no 300 ms tap delay, no accidental double-tap zoom on controls. */
+  [data-density="touch"] :is(button, a, input, select, textarea, [role="button"]) {
+    touch-action: manipulation;
+  }
+  /* Figures never jump while updating (times, litres, tonnes, money). */
+  table,
+  time,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* A strong, always-visible keyboard focus indicator (sunlight + WCAG 2.4.7). */
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* MapLibre controls and popups match the small floating panels (rounded-xl). */
+.maplibregl-ctrl-group,
+.maplibregl-popup-content {
+  @apply rounded-xl;
+}
+
+/* The attribution link sits in running text: underline it, never colour alone (WCAG 1.4.1).
+   MapLibre's stylesheet loads later with the map, so this selector is more specific than its own. */
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  text-decoration: underline;
+}

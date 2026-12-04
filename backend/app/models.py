@@ -1,0 +1,99 @@
+"""Imports every module's SQLAlchemy models so Base.metadata is complete.
+
+Alembic (migrations/env.py), the seed and the test suite import this module. When a module gets a
+models.py, import it here.
+"""
+
+from app.core.audit import AuditLog
+from app.core.db import Base
+from app.core.idempotency import IdempotencyRecord
+from app.modules.cameras.models import Camera, CvObservation
+from app.modules.cash.models import CashEvent, CashRequest, Receipt
+from app.modules.corrections.models import Correction
+from app.modules.crew.models import CrewAssignment, CrewListConfirmation, CrewTask
+from app.modules.deployments.models import (
+    Booking,
+    Deployment,
+    DeploymentEvent,
+    DeploymentSupport,
+    OutputMeasurement,
+    Pause,
+)
+from app.modules.equipment.models import Equipment, OperatingProfile
+from app.modules.field.models import (
+    AssignmentConfirmation,
+    Checklist,
+    DelayNote,
+    Inspection,
+    ProblemReport,
+    ShiftClosure,
+    ShiftRequest,
+)
+from app.modules.finance.models import CostEntry, GoldSale
+from app.modules.fuel.models import FuelCount, FuelMovement, FuelReconDay, FuelRequest, FuelTank
+from app.modules.identity.models import RefreshToken, Section, Site, Tenant, User, UserSection
+from app.modules.notifications.models import Notification
+from app.modules.platform.models import FeatureFlag, PlatformState
+from app.modules.production.models import MaterialRecord
+from app.modules.shifts.models import AttendanceRecord, ClockEvent, Shift
+from app.modules.site.models import Geofence, SafetyRuleAck, SafetyRules, SiteSettings
+from app.modules.team.models import ChatAck, ChatMessage
+from app.modules.telematics.models import GpsPoint, GpsTracker
+
+__all__ = [
+    "AssignmentConfirmation",
+    "AttendanceRecord",
+    "AuditLog",
+    "Base",
+    "Booking",
+    "Camera",
+    "CashEvent",
+    "CashRequest",
+    "ChatAck",
+    "ChatMessage",
+    "Checklist",
+    "ClockEvent",
+    "Correction",
+    "CostEntry",
+    "CrewAssignment",
+    "CrewListConfirmation",
+    "CrewTask",
+    "CvObservation",
+    "DelayNote",
+    "Deployment",
+    "DeploymentEvent",
+    "DeploymentSupport",
+    "Equipment",
+    "FeatureFlag",
+    "FuelCount",
+    "FuelMovement",
+    "FuelReconDay",
+    "FuelRequest",
+    "FuelTank",
+    "Geofence",
+    "GoldSale",
+    "GpsPoint",
+    "GpsTracker",
+    "IdempotencyRecord",
+    "Inspection",
+    "MaterialRecord",
+    "Notification",
+    "OperatingProfile",
+    "OutputMeasurement",
+    "Pause",
+    "PlatformState",
+    "ProblemReport",
+    "Receipt",
+    "RefreshToken",
+    "SafetyRuleAck",
+    "SafetyRules",
+    "Section",
+    "Shift",
+    "ShiftClosure",
+    "ShiftRequest",
+    "Site",
+    "SiteSettings",
+    "Tenant",
+    "User",
+    "UserSection",
+]

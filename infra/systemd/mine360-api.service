@@ -1,0 +1,43 @@
+# Mine360 API (FastAPI under uvicorn), behind Caddy on the same host.
+# Install: sudo cp infra/systemd/mine360-api.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          sudo systemctl enable --now mine360-api
+# See docs/runbook-backend.md.
+[Unit]
+Description=Mine360 API
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=mine360
+Group=mine360
+WorkingDirectory=/opt/mine360/backend
+# DATABASE_URL, JWT_*, CORS_ORIGINS, COOKIE_SECURE, UPLOAD_DIR ... (template: infra/env/api.env.example)
+EnvironmentFile=/etc/mine360/api.env
+# One worker: the live-positions broadcaster and the simulators are in-process until the Redis
+# broadcaster and arq workers replace them (backend/CLAUDE.md §2).
+# --proxy-headers: client IPs (audit log) come from Caddy's X-Forwarded-For, trusted from localhost only.
+# --ws-ping-interval 25: the positions WebSocket keep-alive (SWITCHOVER.md §3).
+ExecStart=/opt/mine360/backend/.venv/bin/uvicorn app.main:app \
+    --host 127.0.0.1 --port 8000 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1 \
+    --ws-ping-interval 25 --ws-ping-timeout 20 \
+    --timeout-graceful-shutdown 20
+Restart=on-failure
+RestartSec=3
+
+# Hardening: the service only writes its uploads.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mine360
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

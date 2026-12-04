@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.env
+var/
+
+# RS256 signing keys (DEPLOY.md step 4): never commit
+keys/
+*.pem

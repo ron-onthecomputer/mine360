@@ -1,0 +1,26 @@
+{
+  "name": "@mine360/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure display helpers (units, durations) and estimate previews for forms",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@mine360/config": "workspace:*",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@date-fns/tz": "^1.5.0",
+    "@mine360/schemas": "workspace:*",
+    "date-fns": "^4.4.0"
+  }
+}

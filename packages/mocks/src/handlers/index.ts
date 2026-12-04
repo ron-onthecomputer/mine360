@@ -1,0 +1,39 @@
+import type { HttpHandler } from "msw/http";
+import type { Router } from "../route";
+import { authHandlers } from "./auth";
+import { cashHandlers } from "./cash";
+import { correctionHandlers } from "./corrections";
+import { crewHandlers } from "./crew";
+import { financeHandlers } from "./finance";
+import { deploymentHandlers } from "./deployments";
+import { equipmentHandlers } from "./equipment";
+import { fuelHandlers } from "./fuel";
+import { miscHandlers } from "./misc";
+import { operationsHandlers } from "./operations";
+import { platformHandlers } from "./platform";
+import { productionHandlers } from "./production";
+import { shiftHandlers } from "./shifts";
+import { siteHandlers } from "./site";
+import { teamHandlers } from "./team";
+
+/** Every endpoint in docs/api-contract.md, then a 404 fallback for anything else under the API base. */
+export function allHandlers(r: Router): HttpHandler[] {
+  return [
+    ...authHandlers(r),
+    ...equipmentHandlers(r),
+    ...shiftHandlers(r),
+    ...deploymentHandlers(r),
+    ...siteHandlers(r),
+    ...fuelHandlers(r),
+    ...cashHandlers(r),
+    ...productionHandlers(r),
+    ...correctionHandlers(r),
+    ...operationsHandlers(r),
+    ...miscHandlers(r),
+    ...platformHandlers(r),
+    ...teamHandlers(r),
+    ...crewHandlers(r),
+    ...financeHandlers(r),
+    r.fallback(),
+  ];
+}

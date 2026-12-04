@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { harareLocalToIso, isoToHarareLocal } from "./local-time";
+import { releasePreview } from "./preview";
+
+const ex01 = {
+  travel_fuel_l_per_km: 2,
+  working_fuel_l_per_h: 20,
+  idle_fuel_l_per_h: 5,
+  min_reserve_l: 40,
+  bucket_size_m3: 2,
+  typical_fill_pct: 80,
+  normal_cycle_s: 60,
+  material_density_t_per_m3: 1.5,
+};
+
+describe("releasePreview (mirrors the server; spec §12 golden numbers)", () => {
+  it("gives EX 01's 101 L, 139 L, 48 L and 576 t", () => {
+    expect(releasePreview(ex01, { one_way_distance_km: 4, planned_working_h: 4, planned_idle_h: 1, fuel_at_release_l: 240 })).toEqual({
+      travel_l: 16,
+      working_l: 80,
+      idle_l: 5,
+      total_l: 101,
+      remaining_after_return_l: 139,
+      low_fuel_threshold_l: 48,
+      expected_scoops: 240,
+      expected_t: 576,
+    });
+  });
+
+  it("has no expected output for a machine without bucket figures", () => {
+    const truck = { travel_fuel_l_per_km: 0.45, working_fuel_l_per_h: 8, idle_fuel_l_per_h: 3, min_reserve_l: 50 };
+    const p = releasePreview(truck, { one_way_distance_km: 4, planned_working_h: 4, planned_idle_h: 1, fuel_at_release_l: 300 });
+    expect(p.expected_t).toBeNull();
+    expect(p.expected_scoops).toBeNull();
+    expect(p.total_l).toBe(38.6);
+  });
+
+  it("treats blank inputs as zero instead of NaN", () => {
+    const p = releasePreview(ex01, { one_way_distance_km: Number.NaN, planned_working_h: 4, planned_idle_h: 1, fuel_at_release_l: 240 });
+    expect(p.travel_l).toBe(0);
+  });
+});
+
+describe("Harare local time", () => {
+  it("converts form values to UTC and back", () => {
+    expect(harareLocalToIso("2026-11-26T07:00")).toBe("2026-11-26T05:00:00.000Z");
+    expect(isoToHarareLocal("2026-11-26T05:18:00Z")).toBe("2026-11-26T07:18");
+    expect(isoToHarareLocal("2026-11-26T22:30:00Z")).toBe("2026-11-27T00:30");
+  });
+});

@@ -1,0 +1,29 @@
+{
+  "name": "@mine360/mocks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MSW handlers, Riverbed seed data and the GPS route simulator",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mine360/schemas": "workspace:*",
+    "msw": "^3.0.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@mine360/config": "workspace:*",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

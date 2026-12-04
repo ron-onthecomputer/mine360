@@ -1,0 +1,81 @@
+# Frontend checks, backend checks, and the contract gate between them (backend.md Phase 14).
+# No Docker: the backend job uses the PostgreSQL preinstalled on ubuntu-latest.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ENV: test
+      DATABASE_URL: postgresql+asyncpg://mine360:mine360@localhost:5432/mine360
+      TEST_DATABASE_URL: postgresql+asyncpg://mine360:mine360@localhost:5432/postgres
+      SEED_DEMO: "true"
+      SIMULATORS: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the preinstalled PostgreSQL and create the mine360 login
+        run: |
+          sudo systemctl start postgresql.service
+          until pg_isready -h localhost; do sleep 1; done
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE mine360 LOGIN PASSWORD 'mine360' CREATEDB;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE mine360 OWNER mine360;"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --frozen
+
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy app
+      - run: uv run pytest -q
+
+      - name: Migrate and start the API (auto-seeds the demo world)
+        run: |
+          uv run alembic upgrade head
+          nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:8000/api/v1/healthz && break; sleep 1; done
+          curl -sf http://localhost:8000/api/v1/healthz
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Contract gate (exit 0 required)
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm contract:check http://localhost:8000
+
+      - name: API log
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log" || true

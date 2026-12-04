@@ -1,0 +1,4 @@
+{
+  "extends": "@mine360/config/tsconfig.base.json",
+  "include": ["src", "vitest.config.ts"]
+}

@@ -1,0 +1,50 @@
+# Mine360 API reverse proxy with automatic HTTPS (Caddy 2.8+).
+# Install: sudo cp infra/caddy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Replace api.mine360.example with the real API host (its DNS must point at this server).
+{
+	servers {
+		# Long-lived WebSockets: keep idle connections well above 60 s (SWITCHOVER.md §3).
+		timeouts {
+			read_body 30s
+			read_header 10s
+			idle 5m
+		}
+	}
+}
+
+api.mine360.example {
+	encode zstd gzip
+
+	# The REST API and the positions WebSocket (Caddy forwards Upgrade/Connection itself).
+	reverse_proxy 127.0.0.1:8000 {
+		# Stream responses immediately (WebSocket frames, CSV downloads).
+		flush_interval -1
+		# Keep open WebSockets through a config reload instead of cutting them.
+		stream_close_delay 5m
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Access log without secrets: the WebSocket's ?token=, bearer tokens and the refresh cookie
+	# never reach a log (SWITCHOVER.md §3).
+	log {
+		output file /var/log/caddy/mine360-api.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format filter {
+			request>uri query {
+				delete token
+			}
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			resp_headers>Set-Cookie delete
+		}
+	}
+}

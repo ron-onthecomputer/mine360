@@ -1,0 +1,24 @@
+{
+  "name": "@mine360/contract-check",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Compares the frontend's endpoint list and Zod schemas with the backend's /openapi.json",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mine360/api-client": "workspace:*",
+    "@mine360/schemas": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@mine360/config": "workspace:*",
+    "@types/node": "^24.19.4",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
