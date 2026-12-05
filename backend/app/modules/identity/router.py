@@ -102,7 +102,10 @@ async def logout(request: Request, session: SessionDep, clock: ClockDep, setting
     await service.logout(session, raw_token=request.cookies.get(refresh_cookie_name(ctx.app)), ctx=ctx)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(
-        refresh_cookie_name(ctx.app), path=COOKIE_PATH, httponly=True, secure=settings.cookie_secure,
+        refresh_cookie_name(ctx.app),
+        path=COOKIE_PATH,
+        httponly=True,
+        secure=settings.cookie_secure,
         samesite=settings.cookie_samesite,
     )
     return response
