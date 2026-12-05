@@ -7,7 +7,8 @@ import { router } from "./app/router";
 import "./styles.css";
 
 // Identifies this app to the API (X-Client-App header).
-configureApiClient({ clientApp: "employee" });
+// One-link hosting: all four apps share one session as "portal" (scripts/build-portal.mjs).
+configureApiClient({ clientApp: import.meta.env.VITE_CLIENT_APP || "employee" });
 
 /**
  * VITE_USE_MOCKS (anything but "false"): MSW serves the mock API before the first request. The

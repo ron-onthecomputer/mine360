@@ -24,10 +24,16 @@ const normalise = (id) => (id ?? "").replace(/\\/g, "/");
  */
 export function preloadRoutes(modules) {
   const wanted = modules.map(normalise);
+  // The app's public base ("/" or "/employee/" for one-link hosting, scripts/build-portal.mjs).
+  let base = "/";
   return {
     name: "mine360-preload-routes",
     /** @type {"build"} */
     apply: "build",
+    /** @param {{ base: string }} config */
+    configResolved(config) {
+      base = config.base.endsWith("/") ? config.base : `${config.base}/`;
+    },
     transformIndexHtml: {
       /** @type {"post"} */
       order: "post",
@@ -59,7 +65,7 @@ export function preloadRoutes(modules) {
 
         return [...files]
           .filter((f) => !html.includes(f)) // the entry and its static imports are already in the page
-          .map((f) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `/${f}` }, injectTo: /** @type {const} */ ("head") }));
+          .map((f) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `${base}${f}` }, injectTo: /** @type {const} */ ("head") }));
       },
     },
   };

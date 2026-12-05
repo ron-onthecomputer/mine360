@@ -25,6 +25,12 @@ const DEV_URLS: Record<WorkspaceId, string> = {
 const url = (id: WorkspaceId) => env[`VITE_${id.toUpperCase()}_APP_URL`] || DEV_URLS[id];
 
 /**
+ * One-link hosting (scripts/build-portal.mjs): the four apps share one address and one session, so
+ * a person who signs in to the wrong app is taken straight to their own.
+ */
+export const ONE_LINK = env.VITE_CLIENT_APP === "portal";
+
+/**
  * Which app each role works in (claude.md §6; technical specification §2: storekeeper and
  * cashier screens live in the Supervisor app, by permission).
  */

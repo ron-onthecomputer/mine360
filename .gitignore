@@ -16,3 +16,6 @@ e2e/screens/
 # Documentation stays local: never pushed, never deployed, except the root README
 *.md
 !/README.md
+
+# One-link build output (scripts/build-portal.mjs)
+dist-portal/

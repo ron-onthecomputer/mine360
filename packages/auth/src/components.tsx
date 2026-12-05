@@ -1,11 +1,11 @@
 import type { Me, Permission } from "@mine360/schemas";
 import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, EmptyState, PageHeader } from "@mine360/ui";
 import { ArrowRightIcon, LoaderCircleIcon, LockIcon, LogOutIcon, LayoutGridIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { filterByPermission, hasPermission } from "./permissions";
 import { useMe, useSession, useSignOut } from "./session";
-import { ROLE_LABELS, WORKSPACES, workspaceForRole, type WorkspaceId } from "./workspaces";
+import { ONE_LINK, ROLE_LABELS, WORKSPACES, workspaceForRole, type WorkspaceId } from "./workspaces";
 
 export interface RequirePermissionProps {
   /** Any one of these is enough. */
@@ -45,6 +45,10 @@ export function WrongWorkspace({ me, current }: { me: Me; current: WorkspaceId }
   const navigate = useNavigate();
   const target = workspaceForRole(me.role);
   const here = WORKSPACES[current];
+  // One link for everyone: go straight to the person's own app (same session, no second sign-in).
+  useEffect(() => {
+    if (ONE_LINK) window.location.replace(target.url);
+  }, [target.url]);
   return (
     <main id="main" className="flex min-h-dvh items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">

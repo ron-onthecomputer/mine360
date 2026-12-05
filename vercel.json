@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "corepack enable && pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm build:portal",
+  "outputDirectory": "dist-portal",
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/employee/",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/employee/(.*)",
+      "destination": "/employee/index.html"
+    },
+    {
+      "source": "/supervisor/(.*)",
+      "destination": "/supervisor/index.html"
+    },
+    {
+      "source": "/management/(.*)",
+      "destination": "/management/index.html"
+    },
+    {
+      "source": "/admin/(.*)",
+      "destination": "/admin/index.html"
+    }
+  ]
+}

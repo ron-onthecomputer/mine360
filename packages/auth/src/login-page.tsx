@@ -19,7 +19,7 @@ import { useForm } from "react-hook-form";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { FullPageStatus } from "./components";
 import { useMarkSignedIn, useSession } from "./session";
-import { WORKSPACES, type WorkspaceId } from "./workspaces";
+import { ONE_LINK, WORKSPACES, type WorkspaceId } from "./workspaces";
 
 /** Demo users in mock mode (packages/mocks). Never used against a real server. */
 const DEMO_ALIASES = [
@@ -79,7 +79,8 @@ export function LoginPage({ workspace, demoHint = false }: LoginPageProps) {
     }
   });
 
-  const appName = `Mine360 ${WORKSPACES[workspace].name}`;
+  // One link for everyone: one sign-in page, and each person lands in their own app.
+  const appName = ONE_LINK ? "Mine360" : `Mine360 ${WORKSPACES[workspace].name}`;
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-background">

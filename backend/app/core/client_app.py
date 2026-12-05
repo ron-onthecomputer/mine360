@@ -6,7 +6,8 @@ from typing import Literal, get_args
 
 from fastapi import Request
 
-ClientApp = Literal["employee", "supervisor", "management", "admin"]
+# "portal": the four apps served from one address share one session (scripts/build-portal.mjs).
+ClientApp = Literal["employee", "supervisor", "management", "admin", "portal"]
 CLIENT_APPS: tuple[str, ...] = get_args(ClientApp)
 
 

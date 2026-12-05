@@ -11,7 +11,11 @@ export default defineConfig(({ mode }) => {
   // when the mock API is on (VITE_USE_MOCKS is anything but "false", as in src/app/env.ts).
   const useMocks = loadEnv(mode, process.cwd(), "VITE_").VITE_USE_MOCKS !== "false";
 
+  // One-link hosting builds each app under its own path (scripts/build-portal.mjs).
+  const base = loadEnv(mode, process.cwd(), "VITE_").VITE_BASE_PATH || "/";
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -32,8 +36,8 @@ export default defineConfig(({ mode }) => {
           short_name: "Supervisor",
           description: "Section supervisors: shift board, attendance, deployments and cash.",
           lang: "en",
-          start_url: "/",
-          scope: "/",
+          start_url: base,
+          scope: base,
           display: "standalone",
           orientation: "portrait",
           theme_color: "#0F172A",

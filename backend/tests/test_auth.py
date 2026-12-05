@@ -186,6 +186,22 @@ async def test_refresh_returns_a_new_token_and_rotates_the_cookie(
     assert (await client.get(ME, headers={"Authorization": f"Bearer {token}"})).status_code == 200
 
 
+async def test_one_link_hosting_shares_one_portal_session(
+    client: AsyncClient, world: World, clock: FixedClock
+) -> None:
+    """The four apps served from one address all send X-Client-App: portal, so the session
+    started on the sign-in page keeps working in whichever app the person is sent to."""
+    session = await sign_in(client, world.user("supervisor"), app="portal")
+    clock.advance(timedelta(minutes=11))
+
+    refreshed = await client.post(REFRESH, headers=_refresh_headers(session, app="portal"))
+    other_app = await client.post(REFRESH, headers=_refresh_headers(session, app="supervisor"))
+
+    assert refreshed.status_code == 200
+    assert set_cookie_value(refreshed, "refresh_portal")
+    assert other_app.status_code == 401  # a portal session is not a per-app session
+
+
 async def test_reusing_a_rotated_refresh_token_revokes_the_whole_session(
     client: AsyncClient, world: World, clock: FixedClock, db_session: AsyncSession
 ) -> None:

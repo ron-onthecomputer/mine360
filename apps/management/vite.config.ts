@@ -9,7 +9,11 @@ export default defineConfig(({ mode }) => {
   // when the mock API is on (VITE_USE_MOCKS is anything but "false", as in src/app/env.ts).
   const useMocks = loadEnv(mode, process.cwd(), "VITE_").VITE_USE_MOCKS !== "false";
 
+  // One-link hosting builds each app under its own path (scripts/build-portal.mjs).
+  const base = loadEnv(mode, process.cwd(), "VITE_").VITE_BASE_PATH || "/";
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
