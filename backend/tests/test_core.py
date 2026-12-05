@@ -77,8 +77,8 @@ def test_cors_origins_are_split_from_a_comma_list() -> None:
 
 
 def test_database_url_must_use_asyncpg() -> None:
-    with pytest.raises(ValidationError, match="asyncpg"):
-        _settings(database_url="postgresql://mine360@localhost/mine360")
+    with pytest.raises(ValidationError, match="PostgreSQL address"):
+        _settings(database_url="mysql://mine360@localhost/mine360")
 
 
 def test_unknown_timezone_is_rejected() -> None:
@@ -141,3 +141,12 @@ def test_cross_site_cookies_need_secure() -> None:
     with pytest.raises(ValidationError, match="COOKIE_SAMESITE=none needs COOKIE_SECURE"):
         _settings(env="production", cookie_samesite="none", cookie_secure=False)
     assert _settings(cookie_samesite="none").cookie_samesite == "none"
+
+
+def test_hosting_connection_strings_are_accepted_as_given() -> None:
+    """Neon gives postgresql://…?sslmode=require&channel_binding=require; asyncpg needs another form."""
+    neon = "postgresql://u:p@ep-x.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    assert _settings(database_url=neon).database_url == "postgresql+asyncpg://u:p@ep-x.aws.neon.tech/neondb?ssl=require"
+    mangled = '"postgresql+asyncpg://u:p@h/db?sslmode=require&channel_binding=require?ssl=require"'
+    assert _settings(database_url=mangled).database_url == "postgresql+asyncpg://u:p@h/db?ssl=require"
+    assert _settings(database_url="postgres://u:p@h/db").database_url == "postgresql+asyncpg://u:p@h/db"

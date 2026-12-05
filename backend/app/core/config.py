@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -81,11 +82,36 @@ class Settings(BaseSettings):
             raise ValueError(f"Unknown timezone: {value}") from exc
         return value
 
-    @field_validator("database_url")
+    @field_validator("database_url", mode="before")
     @classmethod
-    def _async_driver(cls, value: str) -> str:
+    def _async_driver(cls, value: object) -> object:
+        """Accepts a connection string as hosting providers give it (Neon, Render, Supabase:
+        postgres:// or postgresql://, ?sslmode=require&channel_binding=require) and turns it into
+        what asyncpg understands: postgresql+asyncpg://…?ssl=require."""
+        if not isinstance(value, str):
+            return value
+        value = value.strip().strip('"').strip("'")
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                value = "postgresql+asyncpg://" + value[len(prefix) :]
         if not value.startswith("postgresql+asyncpg://"):
-            raise ValueError("DATABASE_URL must use the asyncpg driver: postgresql+asyncpg://…")
+            raise ValueError("DATABASE_URL must be a PostgreSQL address: postgresql://… or postgresql+asyncpg://…")
+        base, _, query = value.partition("?")
+        params = [p for p in re.split(r"[?&]", query) if p]
+        ssl = None
+        kept: list[str] = []
+        for param in params:
+            key, _, val = param.partition("=")
+            if key in ("sslmode", "ssl"):
+                # asyncpg takes ssl=…; libpq's sslmode values map to it (disable stays off).
+                ssl = ssl or (None if val in ("disable", "allow", "prefer") and key == "sslmode" else val)
+            elif key in ("channel_binding",):
+                continue  # libpq only; asyncpg would reject it
+            else:
+                kept.append(param)
+        if ssl:
+            kept.append(f"ssl={'require' if ssl in ('require', 'verify-ca', 'verify-full', 'true') else ssl}")
+        return base + ("?" + "&".join(kept) if kept else "")
         return value
 
     @model_validator(mode="after")
