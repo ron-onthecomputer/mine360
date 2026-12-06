@@ -4,13 +4,13 @@ import type { Equipment } from "@mine360/schemas";
 import {
   Badge,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   ErrorState,
   panelClass,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
   Skeleton,
   VEHICLE_KIND_LABELS,
   vehicleKind,
@@ -29,7 +29,7 @@ export interface EquipmentDrawerProps {
 }
 
 /**
- * A machine and the history of its operating figures, newest first. Versions are never edited in
+ * A machine and the history of its operating figures, newest first, in a centred dialog. Versions are never edited in
  * place: a change is a new version (INV-05 keeps released deployments on the version they used).
  */
 export function EquipmentDrawer({ equipment, onClose }: EquipmentDrawerProps) {
@@ -40,7 +40,7 @@ export function EquipmentDrawer({ equipment, onClose }: EquipmentDrawerProps) {
   const current = versions[0] ?? null;
 
   return (
-    <Sheet
+    <Dialog
       open={equipment !== null}
       onOpenChange={(open) => {
         if (!open) {
@@ -49,20 +49,20 @@ export function EquipmentDrawer({ equipment, onClose }: EquipmentDrawerProps) {
         }
       }}
     >
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-xl">
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
         {equipment ? (
           <>
-            <SheetHeader>
-              <SheetTitle className="flex items-center gap-3">
+            <DialogHeader className="border-b px-6 py-5">
+              <DialogTitle className="flex items-center gap-3">
                 <VehicleIcon kind={vehicleKind(equipment.category)} state="off" className="size-10" />
                 <span className="font-mono text-2xl">{equipment.code}</span>
-              </SheetTitle>
-              <SheetDescription>
+              </DialogTitle>
+              <DialogDescription>
                 {VEHICLE_KIND_LABELS[vehicleKind(equipment.category)]} · {equipment.make_model ?? "Make not recorded"} · tank{" "}
                 {equipment.tank_capacity_l} L (register) · register version {equipment.version}
-              </SheetDescription>
-            </SheetHeader>
-            <div className="flex flex-col gap-4 px-4 pb-6">
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-medium">Operating figures</h3>
                 {!adding ? (
@@ -114,7 +114,7 @@ export function EquipmentDrawer({ equipment, onClose }: EquipmentDrawerProps) {
             </div>
           </>
         ) : null}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
