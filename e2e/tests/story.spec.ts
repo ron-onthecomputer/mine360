@@ -61,8 +61,17 @@ test("the client's shift story, from plan to side-by-side output", async ({ brow
   await farai.page.getByRole("checkbox", { name: /TT 01/ }).check();
   await farai.page.getByRole("checkbox", { name: /TT 02/ }).check();
   await farai.page.getByLabel("One-way distance (km)").fill("4");
-  await farai.page.getByLabel("Planned working time (h)").fill("4");
-  await farai.page.getByLabel("Planned idle time (h)").fill("1");
+  // Working time = planned finish − start (4 h, as in the client's example); idle 1 h on the slider.
+  const start = await farai.page.getByLabel("Planned start").inputValue();
+  const [day, clock] = start.split("T") as [string, string];
+  const finishHour = String(Number(clock.slice(0, 2)) + 4).padStart(2, "0");
+  await farai.page.getByLabel("Planned finish").fill(`${day}T${finishHour}${clock.slice(2)}`);
+  await expect(farai.page.getByLabel("Planned working time (h)")).toHaveValue("4 h");
+  const idle = farai.page.getByRole("slider", { name: "Planned idle time (h)" });
+  await idle.focus();
+  await idle.press("Home");
+  for (let i = 0; i < 4; i += 1) await idle.press("ArrowRight");
+  await expect(idle).toHaveAttribute("aria-valuenow", "1");
   await farai.page.getByLabel("Fuel at release (L)").fill("240");
   await farai.page.getByRole("button", { name: "Release machine" }).click();
   await expect(farai.page.getByRole("heading", { level: 1, name: "Deployment EX 01" })).toBeVisible();

@@ -15,7 +15,7 @@ export {
 } from "./format";
 export { deploymentTimes, nextDeploymentAction, sourceText, type DeploymentTimes, type NextAction, type PauseSpan } from "./deployment";
 export { currentShift, SHIFT_KIND_LABELS, shiftOnDate, shiftLabel } from "./shifts";
-export { harareLocalToIso, harareNowLocal, isHarareLocal, isoToHarareLocal, type HarareLocal } from "./local-time";
+export { harareLocalToIso, harareNowLocal, hoursBetween, isHarareLocal, isoToHarareLocal, type HarareLocal } from "./local-time";
 export { releasePreview, type PreviewInputs, type PreviewProfile, type ReleasePreview } from "./preview";
 export { funnelRows, STAGE_LABELS, type FunnelGapRow, type FunnelRow, type FunnelStageRow } from "./production";
 export {

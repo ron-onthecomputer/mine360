@@ -1,6 +1,6 @@
 import { releaseDeployment } from "@mine360/api-client";
-import { harareLocalToIso, harareNowLocal, harareToday } from "@mine360/domain";
-import { screen, waitFor, within } from "@testing-library/react";
+import { harareLocalToIso, harareNowLocal, harareToday, isoToHarareLocal } from "@mine360/domain";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw/http";
 import { PRESTART_ITEMS } from "@mine360/schemas";
@@ -27,8 +27,18 @@ async function fillRelease(user: UserEvent, opts: { support: string[]; fuel?: st
   await user.selectOptions(operator, "usr_tinashe");
   for (const code of opts.support) await user.click(screen.getByRole("checkbox", { name: new RegExp(code) }));
   await user.type(screen.getByLabelText("One-way distance (km)"), "4");
-  await user.type(screen.getByLabelText("Planned working time (h)"), "4");
-  await user.type(screen.getByLabelText("Planned idle time (h)"), "1");
+  // Working time is planned finish − start (never typed): finish 4 h after the start gives 4 h.
+  const start = (screen.getByLabelText("Planned start") as HTMLInputElement).value;
+  const finish = isoToHarareLocal(new Date(Date.parse(harareLocalToIso(start)) + 4 * 3_600_000).toISOString());
+  fireEvent.change(screen.getByLabelText("Planned finish"), { target: { value: finish } });
+  expect(screen.getByLabelText("Planned working time (h)")).toHaveValue("4 h");
+  // Idle time is a 0–4 h slider at 3 h by default: Home (0 h), then four quarter-hour steps to 1 h.
+  const idle = screen.getByRole("slider", { name: "Planned idle time (h)" });
+  expect(idle).toHaveAttribute("aria-valuenow", "3");
+  expect(idle).toHaveAttribute("aria-valuemax", "4");
+  idle.focus();
+  await user.keyboard("{Home}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
+  expect(idle).toHaveAttribute("aria-valuenow", "1");
   await user.type(screen.getByLabelText("Fuel at release (L)"), opts.fuel ?? "240");
   const area = screen.getByLabelText("Work area");
   await waitFor(() => expect(within(area).getByRole("option", { name: "North pit (block B)" })).toBeInTheDocument());
@@ -92,7 +102,7 @@ describe("Release form", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Deployment EX 01" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText("Released", { selector: "[data-slot=badge] span" })).toBeInTheDocument();
     const created = mockApi.runtime.db().deployments.find((d) => d.primary_equipment.id === "eq_ex01" && d.status === "released");
-    expect(created).toMatchObject({ fuel_at_release_l: 240, operator: { name: "Tinashe Dube" }, support_equipment: [{ code: "TT 02" }] });
+    expect(created).toMatchObject({ planned_working_h: 4, planned_idle_h: 1, fuel_at_release_l: 240, operator: { name: "Tinashe Dube" }, support_equipment: [{ code: "TT 02" }] });
   });
 
   it("checks the tank and asks why there is no loader or truck", async () => {

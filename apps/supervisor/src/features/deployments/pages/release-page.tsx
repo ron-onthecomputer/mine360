@@ -10,7 +10,7 @@ import {
   useShifts,
 } from "@mine360/api-client";
 import { useMe } from "@mine360/auth";
-import { formatHarare, harareLocalToIso, harareToday, isoToHarareLocal } from "@mine360/domain";
+import { formatHarare, harareLocalToIso, harareToday, hoursBetween, isoToHarareLocal } from "@mine360/domain";
 import { SITE_WIDE_ROLES, ReleaseForm, type Equipment, type ReleaseDeploymentRequest, type Shift } from "@mine360/schemas";
 import {
   Alert,
@@ -33,6 +33,7 @@ import {
   PageHeader,
   SaveStateIndicator,
   Skeleton,
+  Slider,
   Textarea,
   toast,
 } from "@mine360/ui";
@@ -46,6 +47,9 @@ import { useActionSubmit } from "../hooks/use-action-submit";
 
 const FUEL_CHECK_METHODS = ["Dipstick", "Fuel gauge", "Sight glass", "Pump meter"];
 const SUPPORT_CATEGORIES = new Set(["loader", "tipper"]);
+/** Planned idle time: a slider from 0 to 4 h, 3 h unless the supervisor moves it. */
+const IDLE_MAX_H = 4;
+const IDLE_DEFAULT_H = 3;
 
 /** Next quarter hour from now, and 7 hours later, as Harare local values. */
 function defaultTimes() {
@@ -92,6 +96,8 @@ function ReleaseFormView({ shifts, equipment, defaultShiftId }: ReleaseFormViewP
       support_unavailable_reason: "",
       planned_start_at: times.start,
       planned_finish_at: times.finish,
+      planned_working_h: hoursBetween(times.start, times.finish) ?? 0,
+      planned_idle_h: IDLE_DEFAULT_H,
       fuel_check_method: "Dipstick",
       departure_alert_after_min: 15,
       low_fuel_warning_margin_l: 10,
@@ -117,19 +123,26 @@ function ReleaseFormView({ shifts, equipment, defaultShiftId }: ReleaseFormViewP
     codeFields: { BOOKING_CONFLICT: "primary_equipment_id" },
   });
 
-  const [shiftId, primaryId, supportIds, km, workingH, idleH, fuel, tank] = useWatch({
+  const [shiftId, primaryId, supportIds, km, startAt, finishAt, idleH, fuel, tank] = useWatch({
     control: form.control,
     name: [
       "shift_id",
       "primary_equipment_id",
       "support_equipment_ids",
       "one_way_distance_km",
-      "planned_working_h",
+      "planned_start_at",
+      "planned_finish_at",
       "planned_idle_h",
       "fuel_at_release_l",
       "tank_capacity_l",
     ],
   });
+  // Planned working time is planned finish − planned start, never typed. Null until the finish is
+  // after the start (the finish field shows that error).
+  const workingH = hoursBetween(startAt, finishAt);
+  useEffect(() => {
+    form.setValue("planned_working_h", workingH ?? 0);
+  }, [workingH, form]);
   const shift = shifts.find((s) => s.id === shiftId);
   const crew = useAttendance(shiftId, { limit: 200 }, { enabled: Boolean(shiftId) });
   const profiles = useOperatingProfiles(primaryId, undefined, { enabled: Boolean(primaryId) });
@@ -326,11 +339,38 @@ function ReleaseFormView({ shifts, equipment, defaultShiftId }: ReleaseFormViewP
           <FormRow id="rel-km" label="One-way distance (km)" error={err("one_way_distance_km")}>
             <Input type="number" inputMode="decimal" min={0} step="any" {...fieldAria("rel-km", err("one_way_distance_km"))} {...n("one_way_distance_km")} />
           </FormRow>
-          <FormRow id="rel-working" label="Planned working time (h)" error={err("planned_working_h")}>
-            <Input type="number" inputMode="decimal" min={0} step="any" {...fieldAria("rel-working", err("planned_working_h"))} {...n("planned_working_h")} />
+          <FormRow id="rel-working" label="Planned working time (h)" hint="Planned finish − planned start, worked out for you">
+            <Input
+              readOnly
+              {...fieldAria("rel-working", undefined, true)}
+              value={workingH === null ? "Set a finish after the start" : `${workingH} h`}
+            />
           </FormRow>
-          <FormRow id="rel-idle" label="Planned idle time (h)" error={err("planned_idle_h")}>
-            <Input type="number" inputMode="decimal" min={0} step="any" {...fieldAria("rel-idle", err("planned_idle_h"))} {...n("planned_idle_h")} />
+          <FormRow id="rel-idle" label="Planned idle time (h)" error={err("planned_idle_h")} hint={`0 to ${IDLE_MAX_H} h. ${IDLE_DEFAULT_H} h unless you change it.`}>
+            <Controller
+              control={form.control}
+              name="planned_idle_h"
+              render={({ field }) => (
+                <div className="flex min-h-11 items-center gap-4">
+                  <Slider
+                    min={0}
+                    max={IDLE_MAX_H}
+                    step={0.25}
+                    value={[field.value]}
+                    onValueChange={([v]) => field.onChange(v ?? IDLE_DEFAULT_H)}
+                    onBlur={field.onBlur}
+                    thumbProps={{
+                      ...fieldAria("rel-idle", err("planned_idle_h"), true),
+                      "aria-label": "Planned idle time (h)",
+                      "aria-valuetext": `${field.value} hours`,
+                    }}
+                  />
+                  <output htmlFor="rel-idle" className="w-14 shrink-0 text-right font-mono font-semibold tabular-nums">
+                    {field.value} h
+                  </output>
+                </div>
+              )}
+            />
           </FormRow>
         </FieldSet>
 
@@ -367,7 +407,7 @@ function ReleaseFormView({ shifts, equipment, defaultShiftId }: ReleaseFormViewP
       <div className="lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <ReleasePreviewCard
           profile={profile}
-          inputs={{ one_way_distance_km: km, planned_working_h: workingH, planned_idle_h: idleH, fuel_at_release_l: fuel }}
+          inputs={{ one_way_distance_km: km, planned_working_h: workingH ?? Number.NaN, planned_idle_h: idleH, fuel_at_release_l: fuel }}
         />
       </div>
 

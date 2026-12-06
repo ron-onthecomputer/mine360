@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { harareLocalToIso, isoToHarareLocal } from "./local-time";
+import { harareLocalToIso, hoursBetween, isoToHarareLocal } from "./local-time";
 import { releasePreview } from "./preview";
 
 const ex01 = {
@@ -46,5 +46,19 @@ describe("Harare local time", () => {
     expect(harareLocalToIso("2026-11-26T07:00")).toBe("2026-11-26T05:00:00.000Z");
     expect(isoToHarareLocal("2026-11-26T05:18:00Z")).toBe("2026-11-26T07:18");
     expect(isoToHarareLocal("2026-11-26T22:30:00Z")).toBe("2026-11-27T00:30");
+  });
+});
+
+describe("hoursBetween (planned working time = planned finish − planned start)", () => {
+  it("gives the hours between the planned start and finish, across midnight too", () => {
+    expect(hoursBetween("2026-11-26T08:15", "2026-11-26T13:15")).toBe(5);
+    expect(hoursBetween("2026-11-26T07:00", "2026-11-26T14:20")).toBe(7.33);
+    expect(hoursBetween("2026-11-26T22:00", "2026-11-27T04:30")).toBe(6.5);
+  });
+
+  it("gives null when a time is missing or the finish is not after the start", () => {
+    expect(hoursBetween("", "2026-11-26T13:15")).toBeNull();
+    expect(hoursBetween("2026-11-26T13:15", "2026-11-26T13:15")).toBeNull();
+    expect(hoursBetween("2026-11-26T13:15", "2026-11-26T08:00")).toBeNull();
   });
 });

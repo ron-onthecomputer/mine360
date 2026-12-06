@@ -14,8 +14,8 @@ const release = {
   planned_start_at: "2026-11-26T07:00",
   planned_finish_at: "2026-11-26T14:00",
   one_way_distance_km: 4,
-  planned_working_h: 4,
-  planned_idle_h: 1,
+  planned_working_h: 7,
+  planned_idle_h: 3,
   fuel_at_release_l: 240,
   fuel_check_method: "Dipstick",
   departure_alert_after_min: 15,
@@ -41,6 +41,13 @@ describe("ReleaseForm", () => {
     expect(issues(ReleaseForm.safeParse({ ...release, fuel_at_release_l: 320, planned_finish_at: "2026-11-26T06:00" }))).toEqual([
       "planned_finish_at: Finish must be after start",
       "fuel_at_release_l: More than the 300 L tank",
+    ]);
+  });
+
+  it("keeps idle time to the 4 h slider and work to 24 h from the start", () => {
+    expect(issues(ReleaseForm.safeParse({ ...release, planned_idle_h: 4.5, planned_working_h: 25 }))).toEqual([
+      "planned_idle_h: At most 4 h",
+      "planned_finish_at: Plan at most 24 h of work from the start",
     ]);
   });
 

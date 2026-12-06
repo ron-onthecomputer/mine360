@@ -17,8 +17,10 @@ export const ReleaseForm = ReleaseDeploymentRequest.extend({
   planned_start_at: LocalDateTime,
   planned_finish_at: LocalDateTime,
   one_way_distance_km: formNumber("Enter the one-way distance").pipe(z.number().min(0, "Cannot be negative").max(100, "Check the distance")),
-  planned_working_h: formNumber("Enter the working hours").pipe(z.number().min(0, "Cannot be negative").max(24, "At most 24 h")),
-  planned_idle_h: formNumber("Enter the idle hours").pipe(z.number().min(0, "Cannot be negative").max(24, "At most 24 h")),
+  /** Planned finish − planned start, set by the form (never typed). Checked on planned_finish_at. */
+  planned_working_h: z.number(),
+  /** A slider from 0 to 4 h, 3 h unless the supervisor moves it. */
+  planned_idle_h: z.number().min(0, "Cannot be negative").max(4, "At most 4 h"),
   fuel_at_release_l: formNumber("Enter the fuel in the tank").pipe(z.number().min(0, "Cannot be negative")),
   fuel_check_method: z.string().trim().min(1, "Say how the fuel was checked"),
   departure_alert_after_min: formNumber("Enter minutes").pipe(z.number().int("Whole minutes").min(0).max(240, "At most 240 min")),
@@ -49,8 +51,8 @@ export const ReleaseForm = ReleaseDeploymentRequest.extend({
       message: `More than the ${value.tank_capacity_l} L tank`,
     });
   }
-  if (value.planned_working_h + value.planned_idle_h > 24) {
-    ctx.addIssue({ code: "custom", path: ["planned_idle_h"], message: "Working plus idle is more than 24 h" });
+  if (value.planned_working_h > 24) {
+    ctx.addIssue({ code: "custom", path: ["planned_finish_at"], message: "Plan at most 24 h of work from the start" });
   }
 });
 export type ReleaseForm = z.infer<typeof ReleaseForm>;

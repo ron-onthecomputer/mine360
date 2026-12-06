@@ -29,3 +29,14 @@ export function harareLocalToIso(local: HarareLocal): string {
 export function harareNowLocal(now: Date = new Date()): HarareLocal {
   return isoToHarareLocal(now.toISOString());
 }
+
+/**
+ * Hours between two Harare wall-clock times, to two decimals: the planned working time of a
+ * release is planned finish − planned start. Null when either time is missing or the finish is
+ * not after the start.
+ */
+export function hoursBetween(start: HarareLocal, finish: HarareLocal): number | null {
+  if (!isHarareLocal(start) || !isHarareLocal(finish)) return null;
+  const ms = Date.parse(harareLocalToIso(finish)) - Date.parse(harareLocalToIso(start));
+  return ms > 0 ? Math.round(ms / 36_000) / 100 : null;
+}

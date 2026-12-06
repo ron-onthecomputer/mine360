@@ -17,8 +17,8 @@ test.describe("resilience (mock mode)", () => {
     await page.getByLabel("Planned start").fill(`${harareToday()}T15:00`);
     await page.getByLabel("Planned finish").fill(`${harareToday()}T18:00`);
     await page.getByLabel("One-way distance (km)").fill("4");
-    await page.getByLabel("Planned working time (h)").fill("2");
-    await page.getByLabel("Planned idle time (h)").fill("0.5");
+    // Worked out from planned start and finish; idle stays at its 3 h default.
+    await expect(page.getByLabel("Planned working time (h)")).toHaveValue("3 h");
     await page.getByLabel("Fuel at release (L)").fill("200");
     const before = await mockStats(page);
     await page.getByRole("button", { name: "Release machine" }).click();
