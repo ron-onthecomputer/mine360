@@ -10,19 +10,25 @@ import { cn } from "./utils";
  */
 const SURFACE = {
   card: "rounded-2xl bg-card p-5 text-card-foreground shadow-card ring-1 ring-border touch:p-4",
-  list: "overflow-hidden rounded-2xl bg-card text-card-foreground shadow-card ring-1 ring-border divide-y divide-border",
+  list: "overflow-hidden bg-card text-card-foreground shadow-card ring-1 ring-border divide-y divide-border",
   well: "bg-muted p-3 ring-1 ring-border ring-inset",
-  dashed: "rounded-2xl border border-dashed border-input bg-card p-5 text-card-foreground touch:p-4",
+  dashed:
+    "rounded-2xl border border-dashed border-input bg-card p-5 text-card-foreground touch:p-4",
 } as const;
 
 export type SurfaceVariant = keyof typeof SURFACE;
 
-export function panelClass(variant: SurfaceVariant = "card", className?: string): string {
+export function panelClass(
+  variant: SurfaceVariant = "card",
+  className?: string,
+): string {
   return cn(SURFACE[variant], className);
 }
 
 /** A soft status fill for a surface or a cell; always pair it with an icon or word. */
-export function toneClass(tone: "danger" | "warning" | "info" | "success"): string {
+export function toneClass(
+  tone: "danger" | "warning" | "info" | "success",
+): string {
   return {
     danger: "bg-danger-soft text-danger-soft-foreground ring-destructive/40",
     warning: "bg-warning-soft text-warning-soft-foreground ring-warning/40",
@@ -49,7 +55,14 @@ export const ACTION_TILE_CLASS =
 export const MEDIA_CLASS = "rounded-xl object-cover ring-1 ring-border";
 
 /** An inline status note (role="note"): soft fill, a status bar on the left, never colour alone. */
-export function noteClass(tone: "danger" | "warning" | "info" | "success"): string {
-  const bar = { danger: "border-l-destructive", warning: "border-l-warning", info: "border-l-info", success: "border-l-success" }[tone];
+export function noteClass(
+  tone: "danger" | "warning" | "info" | "success",
+): string {
+  const bar = {
+    danger: "border-l-destructive",
+    warning: "border-l-warning",
+    info: "border-l-info",
+    success: "border-l-success",
+  }[tone];
   return cn(toneClass(tone), "border-l-4 px-3 py-2", bar);
 }
