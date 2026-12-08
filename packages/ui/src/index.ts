@@ -37,6 +37,7 @@ export * from "./components/ui/tooltip";
 // Mine360 domain components (claude.md §3: SourceBadge INV-02, EstimateBadge INV-11, SimulatedBadge INV-25…)
 export * from "./components/badges";
 export * from "./components/feedback";
+export { ActionDialog, type ActionDialogProps } from "./components/action-dialog";
 export * from "./components/form-row";
 export * from "./components/stored-file-link";
 export * from "./components/operations";
@@ -60,7 +61,7 @@ export { DataTable, type DataTableProps } from "./components/data-table/data-tab
 export { dataTableColumns, dataTableFeatures, type DataTableColumn, type DataTableFeatures } from "./components/data-table/features";
 
 // Layout shells (claude.md §6)
-export { ManagementShell, AdminShell, FieldShell, type SidebarShellProps, type ShellDensity } from "./components/shell/sidebar-shell";
+export { ManagementShell, ExecutiveShell, AdminShell, FieldShell, type SidebarShellProps, type ShellDensity } from "./components/shell/sidebar-shell";
 export { NotificationBell, type BellNotification, type NotificationBellProps } from "./components/shell/notification-bell";
 export { InitialsAvatar, OnlineIndicator, SkipLink, UserMenu, type NavItem, type ShellUser } from "./components/shell/shared";
 export { SubNav, type SubNavItem } from "./components/shell/sub-nav";

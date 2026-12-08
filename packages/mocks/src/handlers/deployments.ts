@@ -14,6 +14,7 @@ import {
   type Pause,
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
+import { gradingOf } from "../planning";
 import { z } from "zod";
 import { harareDate, harareDayBounds } from "../clock";
 import { computeEstimates } from "../estimates";
@@ -231,7 +232,9 @@ export function deploymentHandlers(r: Router): HttpHandler[] {
       }
       // CQ-39: the work area must be one of the site's work-area geofences.
       const workArea = input.work_area_id ? db.geofences.find((g) => g.id === input.work_area_id && g.kind === "work_area") : undefined;
-      if (input.work_area_id && !workArea) invalid.push({ field: "work_area_id", message: "Choose one of the site's work areas" });
+      // ADD-43: release waits for the ore grading of its work area, so a work area is required.
+      if (!input.work_area_id) invalid.push({ field: "work_area_id", message: "Choose the work area" });
+      else if (!workArea) invalid.push({ field: "work_area_id", message: "Choose one of the site's work areas" });
       const supports = input.support_equipment_ids.map((id, i) => {
         const machine = db.equipment.find((e) => e.id === id);
         if (!machine) invalid.push({ field: `support_equipment_ids[${i}]`, message: "No such machine" });
@@ -260,6 +263,13 @@ export function deploymentHandlers(r: Router): HttpHandler[] {
       }
       if (invalid.length > 0 || !primary || !operator || !snapshot) {
         throw problem("VALIDATION_ERROR", "Check the highlighted fields.", invalid);
+      }
+
+      // ADD-43: no release to a work area the geologist has not graded for that day.
+      const releaseDate = harareDate(new Date(input.planned_start_at));
+      if (workArea && !gradingOf(db, workArea.id, releaseDate)) {
+        const message = `${workArea.name} has no ore grading for ${releaseDate}: enter the geologist's grading first`;
+        throw problem("ORE_GRADE_REQUIRED", message, [{ field: "work_area_id", message }]);
       }
 
       // INV-06: a machine or operator in an active deployment cannot be booked again.

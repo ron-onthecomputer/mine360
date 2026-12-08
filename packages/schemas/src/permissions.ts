@@ -32,10 +32,17 @@ export const PERMISSIONS = [
   "cash.request",
   "cash.approve",
   "cash.release",
+  // CONTRACT-PROPOSAL (CQ-67): ADD-38 the Site manager plans the weekly budget, the Boss approves each line.
+  "budget.plan",
+  "budget.approve",
   "receipt.upload",
   "receipt.verify",
   "production.view",
   "production.record",
+  // CONTRACT-PROPOSAL (CQ-69): ADD-49 the guard counts tipper trips per stockpile.
+  "trip.count",
+  // CONTRACT-PROPOSAL (CQ-70): ADD-59 the Executive portal's summaries.
+  "executive.view",
   "correction.request",
   "correction.decide",
   "field_report.create",
@@ -78,4 +85,4 @@ export type Permission = z.infer<typeof Permission>;
  * Me.section_ids (403 SECTION_FORBIDDEN outside them) or to their own records.
  */
 // CONTRACT-PROPOSAL: scope per role, from the technical specification §20.1.
-export const SITE_WIDE_ROLES: readonly Role[] = ["boss", "project_manager", "storekeeper", "cashier"];
+export const SITE_WIDE_ROLES: readonly Role[] = ["boss", "site_manager", "storekeeper", "cashier", "guard"];

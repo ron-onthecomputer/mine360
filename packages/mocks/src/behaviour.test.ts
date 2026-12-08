@@ -10,26 +10,27 @@ const { api, call, clock, login, server } = useMockApi();
 describe("demo login", () => {
   it("signs in one user per role with password demo and a JWT-shaped token", async () => {
     const roles = [];
-    for (const alias of ["boss", "pm", "supervisor", "employee", "storekeeper", "cashier", "admin"]) {
+    for (const alias of ["boss", "manager", "farai", "employee", "storekeeper", "cashier", "guard", "admin"]) {
       const res = await call("POST", "/auth/login", { body: { phone_or_email: alias, password: "demo" } });
       const body = LoginResponse.parse(res.body);
       expect(body.access_token.split(".")).toHaveLength(3);
       roles.push(body.me.role);
     }
-    expect(roles.sort()).toEqual([...ROLES].sort());
+    // ADD-37: two Site managers (manager, farai) sign in; every role is covered.
+    expect([...new Set(roles)].sort()).toEqual([...ROLES].sort());
   });
 
   it("accepts email or phone, and rejects a wrong password", async () => {
-    const byEmail = await call("POST", "/auth/login", { body: { phone_or_email: "PM@riverbed.example", password: "demo" } });
+    const byEmail = await call("POST", "/auth/login", { body: { phone_or_email: "MANAGER@riverbed.example", password: "demo" } });
     expect(LoginResponse.parse(byEmail.body).me.name).toBe("Tatenda Moyo");
     const byPhone = await call("POST", "/auth/login", { body: { phone_or_email: "+263 77 100 0003", password: "demo" } });
-    expect(LoginResponse.parse(byPhone.body).me).toMatchObject({ name: "Farai Ncube", section_ids: [SEED_IDS.sectionNorth] });
-    const wrong = await call("POST", "/auth/login", { body: { phone_or_email: "pm", password: "nope" } });
+    expect(LoginResponse.parse(byPhone.body).me).toMatchObject({ name: "Farai Ncube", role: "site_manager" });
+    const wrong = await call("POST", "/auth/login", { body: { phone_or_email: "manager", password: "nope" } });
     expect(wrong.status).toBe(401);
   });
 
   it("expires access tokens after 10 minutes and refreshes them from the cookie", async () => {
-    const res = await call("POST", "/auth/login", { body: { phone_or_email: "supervisor", password: "demo" } });
+    const res = await call("POST", "/auth/login", { body: { phone_or_email: "farai", password: "demo" } });
     const token = LoginResponse.parse(res.body).access_token;
     const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
     expect(cookie.startsWith(`${REFRESH_COOKIE}=`)).toBe(true);
@@ -46,7 +47,7 @@ describe("demo login", () => {
 
 describe("reset", () => {
   it("restores the seed", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     await call("POST", `/deployments/${SEED_IDS.releasedDeployment}/cancel`, { token, body: { reason: "Rain" } });
     expect(api.runtime.db().deployments.find((d) => d.id === SEED_IDS.releasedDeployment)?.status).toBe("cancelled");
     api.reset();
@@ -56,12 +57,12 @@ describe("reset", () => {
 
 describe("cash flow keeps every state distinct (INV-17)", () => {
   it("request → approve → release → receipt → verify → return balance", async () => {
-    const supervisor = await login("supervisor");
-    const pm = await login("pm");
+    const supervisor = await login("farai");
+    const pm = await login("boss"); // ADD-39: no "Other" budget this week, so the Boss approves
     const cashier = await login("cashier");
     const createdRes = await call("POST", "/cash-requests", {
       token: supervisor,
-      body: { section_id: SEED_IDS.sectionNorth, purpose: "Grease", amount: { amount: "50.00", currency: "USD" } },
+      body: { section_id: SEED_IDS.sectionNorth, purpose: "Grease", amount: { amount: "50.00", currency: "USD" }, category: "other" },
     });
     const id = CashRequest.parse(createdRes.body).id;
     expect((await call("POST", `/cash-requests/${id}/release`, { token: cashier, body: {} })).status).toBe(409);
@@ -98,7 +99,8 @@ describe("cash flow keeps every state distinct (INV-17)", () => {
       "requested", "approved", "released", "receipt_submitted", "receipt_verified", "balance_returned",
     ]);
     const list = Paginated(CashRequest).parse((await call("GET", "/cash-requests", { token: supervisor })).body);
-    expect(list.items.every((c) => c.section_id === SEED_IDS.sectionNorth)).toBe(true);
+    // ADD-37: a Site manager sees every section's cash requests.
+    expect(list.items.some((c) => c.section_id === SEED_IDS.sectionSouth)).toBe(true);
   });
 });
 
@@ -119,7 +121,7 @@ describe("VITE_MOCK_FLAKY and VITE_MOCK_DELAY_MS", () => {
     const res = await fetch(`${FLAKY_BASE}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone_or_email: "supervisor", password: "demo" }),
+      body: JSON.stringify({ phone_or_email: "farai", password: "demo" }),
     });
     return LoginResponse.parse(await res.json()).access_token;
   }

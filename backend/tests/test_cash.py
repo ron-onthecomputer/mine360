@@ -39,7 +39,7 @@ async def upload(
 
 
 async def test_the_seeded_example_is_fully_accounted(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     items = (await client.get("/api/v1/cash-requests", headers=pm.headers)).json()["items"]
     example = next(r for r in items if r["id"] == "cr_ex01_hose")
@@ -59,17 +59,18 @@ async def test_every_state_stays_distinct_through_the_worked_example(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     """Spec §11.2: request → approve → release → receipt → verify → return balance."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
+    boss = await demo_sign_in(client, "boss")  # ADD-39: no "Other" budget, so the Boss approves
     nyasha = await demo_sign_in(client, "cashier")
 
     created = await client.post(
         "/api/v1/cash-requests",
-        json={"section_id": "sec_north", "purpose": "Hose for EX 01", "amount": usd("200")},
+        json={"section_id": "sec_north", "purpose": "Hose for EX 01", "amount": usd("200"), "category": "other"},
         headers={**farai.headers, **idem()},
     )
     request_id = created.json()["id"]
-    approved = await act(client, pm, request_id, "approve")
+    approved = await act(client, boss, request_id, "approve")
     released = await act(client, nyasha, request_id, "release")
     receipt = await upload(client, farai, request_id, "180.00")
     submitted = (await client.get("/api/v1/cash-requests", headers=pm.headers)).json()["items"]
@@ -99,11 +100,12 @@ async def test_every_state_stays_distinct_through_the_worked_example(
     assert returned["unexplained"] == usd("0.00")
 
 
-async def test_nobody_approves_their_own_request(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+async def test_a_site_manager_does_not_approve_cash(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """ADD-39: cash over (or without) the budget is the Boss's; the Site manager plans the budget."""
+    pm = await demo_sign_in(client, "manager")
     own = await client.post(
         "/api/v1/cash-requests",
-        json={"section_id": "sec_north", "purpose": "Airtime", "amount": usd("10")},
+        json={"section_id": "sec_north", "purpose": "Airtime", "amount": usd("10"), "category": "other"},
         headers={**pm.headers, **idem()},
     )
 
@@ -111,11 +113,12 @@ async def test_nobody_approves_their_own_request(client: AsyncClient, riverbed: 
         f"/api/v1/cash-requests/{own.json()['id']}/approve", json={}, headers={**pm.headers, **idem()}
     )
 
+    assert own.json()["state"] == "requested"
     assert response.status_code == 403
 
 
 async def test_amounts_and_order_are_checked(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "boss")
     nyasha = await demo_sign_in(client, "cashier")
 
     too_much = await client.post(
@@ -173,7 +176,7 @@ async def test_receipts_are_checked_and_served_by_signed_links(client: AsyncClie
 
 async def test_employees_see_only_their_own_requests(client: AsyncClient, riverbed: AsyncSession) -> None:
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     own = (await client.get("/api/v1/cash-requests", headers=tinashe.headers)).json()["items"]
     north = (await client.get("/api/v1/cash-requests", headers=farai.headers)).json()["items"]
@@ -185,7 +188,7 @@ async def test_employees_see_only_their_own_requests(client: AsyncClient, riverb
     )
 
     assert {r["id"] for r in own} == {"cr_north_busfare", "cr_north_grease"}
-    assert {r["section_id"] for r in north} == {"sec_north"}
+    assert {r["section_id"] for r in north} == {"sec_north", "sec_south"}  # ADD-37: site-wide
     assert others.status_code == 403
 
 
@@ -193,16 +196,17 @@ async def test_a_receipt_needs_comparing_and_a_shortfall_stays_visible(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     """ADD-06, INV-17: the reviewer compares the file; closing never clears the unexplained balance."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
+    boss = await demo_sign_in(client, "boss")
     nyasha = await demo_sign_in(client, "cashier")
     created = await client.post(
         "/api/v1/cash-requests",
-        json={"section_id": "sec_north", "purpose": "Filters", "amount": usd("100")},
+        json={"section_id": "sec_north", "purpose": "Filters", "amount": usd("100"), "category": "other"},
         headers={**farai.headers, **idem()},
     )
     request_id = created.json()["id"]
-    await act(client, pm, request_id, "approve")
+    await act(client, boss, request_id, "approve")
     await act(client, nyasha, request_id, "release")
     receipt = (await upload(client, farai, request_id, "70.00")).json()
     base = f"/api/v1/cash-requests/{request_id}/acknowledge-shortfall"

@@ -42,12 +42,13 @@ const RULE_FIELDS: FieldPath<OperatingRulesForm>[] = [
   "pause_delay_after_min",
   "slow_cycle_threshold_pct",
   "pm_may_record_fuel_issue",
+  "baseline_t_per_l",
 ];
 
 function RulesForm({ settings }: { settings: SiteSettings }) {
   const form = useForm<OperatingRulesForm, unknown, OperatingRulesFormValues>({
     resolver: zodResolver(OperatingRulesForm),
-    defaultValues: settings.operating_rules,
+    defaultValues: { ...settings.operating_rules, baseline_t_per_l: settings.operating_rules.baseline_t_per_l ?? null },
   });
   const { errors, isSubmitting } = form.formState;
   const mutation = useUpdateOperatingRulesMutation();
@@ -84,7 +85,7 @@ function RulesForm({ settings }: { settings: SiteSettings }) {
           id="rule-departure"
           label="Default departure alert after release (min)"
           error={errors.default_departure_alert_after_min?.message}
-          hint="Supervisors can change it per release."
+          hint="Site managers can change it per release."
         >
           <Input
             type="number"
@@ -140,6 +141,20 @@ function RulesForm({ settings }: { settings: SiteSettings }) {
             {...n("slow_cycle_threshold_pct")}
           />
         </FormRow>
+        <FormRow
+          id="rule-baseline"
+          label="Base tonnes per litre of fuel (t/L)"
+          hint="Fills in the production plan's tonnes from its litres and flags days below it. Leave empty for none."
+          error={errors.baseline_t_per_l?.message}
+        >
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            {...fieldAria("rule-baseline", errors.baseline_t_per_l?.message)}
+            {...form.register("baseline_t_per_l", { setValueAs: (v: unknown) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
+          />
+        </FormRow>
       </div>
       <Controller
         control={form.control}
@@ -147,7 +162,7 @@ function RulesForm({ settings }: { settings: SiteSettings }) {
         render={({ field }) => (
           <YesNoField
             id="rule-pm-fuel"
-            legend="May the Project Manager record fuel issues? (The Fuel Controller always may; supervisors never do.)"
+            legend="May Site managers record fuel issues? (The Fuel Controller always may.)"
             value={field.value ? "yes" : "no"}
             onChange={(v) => field.onChange(v === "yes")}
             error={errors.pm_may_record_fuel_issue?.message}

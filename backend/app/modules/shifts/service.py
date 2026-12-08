@@ -18,10 +18,13 @@ from app.core.ids import new_id
 from app.core.pagination import PageParams, paginate
 from app.core.scope import assert_section, can_see_section
 from app.modules.identity.models import Section, User, UserSection
+from app.modules.platform.flags import EMPLOYEE_SELF_CLOCK, flag_enabled
 from app.modules.shifts.models import AttendanceRecord, ClockEvent, Shift, ShiftSectionHours
 from app.modules.shifts.schemas import (
     AttendanceOut,
+    ClockEventBatchOut,
     ClockEventOut,
+    CreateClockEventBatchRequest,
     CreateClockEventRequest,
     CreateShiftRequest,
     OnDutyRow,
@@ -405,6 +408,7 @@ def clock_view(event: ClockEvent) -> ClockEventOut:
         accuracy_m=event.accuracy_m,
         inside_site=event.inside_site,
         method=event.method,
+        recorded_by_name=event.recorded_by_name,
     )
 
 
@@ -424,70 +428,192 @@ async def inside_site(session: AsyncSession, site_id: str, lat: float, lon: floa
 async def create_clock_event(
     session: AsyncSession, user: AuthUser, body: CreateClockEventRequest, *, now: datetime, app: str | None
 ) -> ClockEventOut:
-    day_start, day_end = local_day_bounds(local_date(now))
-    last = (
-        await session.execute(
-            select(ClockEvent)
-            .where(
-                ClockEvent.employee_id == user.id,
-                ClockEvent.occurred_at >= day_start,
-                ClockEvent.occurred_at < day_end,
-            )
-            .order_by(ClockEvent.occurred_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if body.kind == "in" and last is not None and last.kind == "in":
-        raise Problem("SEQUENCE_VIOLATION", f"You clocked in at {local_hhmm(last.occurred_at)} already.")
-    if body.kind == "out" and (last is None or last.kind != "in"):
-        raise Problem("SEQUENCE_VIOLATION", "Clock in before clocking out.")
-    event = ClockEvent(
-        id=new_id(),
-        tenant_id=user.tenant_id,
-        site_id=user.site_id,
-        employee_id=user.id,
-        kind=body.kind,
-        occurred_at=now,
-        recorded_at=now,
-        lat=body.lat,
-        lon=body.lon,
-        accuracy_m=body.accuracy_m,
-        # Outside the boundary is still recorded; the supervisor sees the mismatch.
-        inside_site=await inside_site(session, user.site_id, body.lat, body.lon),
-        method="app",
-    )
-    session.add(event)
-    if body.kind == "in":
-        await _mark_from_clock_in(session, user, now)
-    record_audit(
-        session, at=now, action=f"clock.{body.kind}", tenant_id=user.tenant_id, actor_id=user.id,
-        actor_name=user.name, app=app, target_type="clock_event", target_id=event.id,
-    )  # fmt: skip
+    """ADD-40: a Site manager clocks a worker in or out (employee_id); a worker's own clock-in with
+    the phone's location only while the employee_self_clock flag is on."""
+    if body.employee_id is None:
+        return await _self_clock(session, user, body, now=now, app=app)
+    if not user.has("attendance.mark"):
+        raise Problem("FORBIDDEN", "Only a Site manager clocks other people in.")
+    worker = await _crew_member(session, user, body.employee_id, "employee_id")
+    at = _clock_time(body.occurred_at, now)
+    refusal = await _clock_refusal(session, worker.id, worker.name, body.kind, at, self_clock=False)
+    if refusal:
+        raise Problem("SEQUENCE_VIOLATION", refusal, [("occurred_at", refusal)])
+    event = await _record_clock(session, user, worker, body.kind, at, now=now, location=None, app=app)
     await session.flush()
     return clock_view(event)
 
 
-async def _mark_from_clock_in(session: AsyncSession, user: AuthUser, now: datetime) -> None:
-    """ADD-16: clocking in during a shift records attendance as present, or late after the grace
-    period, unless the supervisor already marked it. The supervisor can still change it."""
-    shift = await current_shift(session, user.site_id, now)
-    if shift is None or not (shift.starts_at - timedelta(hours=2) <= now < shift.ends_at):
+async def create_clock_events(
+    session: AsyncSession, user: AuthUser, body: CreateClockEventBatchRequest, *, now: datetime, app: str | None
+) -> ClockEventBatchOut:
+    """ADD-41 "Mark all present": several workers at one time, all or nothing."""
+    at = _clock_time(body.occurred_at, now)
+    workers: list[User] = []
+    for i, employee_id in enumerate(body.employee_ids):
+        worker = await _crew_member(session, user, employee_id, f"employee_ids[{i}]")
+        if all(w.id != worker.id for w in workers):
+            workers.append(worker)
+    errors: list[FieldError | tuple[str, str]] = []
+    for i, employee_id in enumerate(body.employee_ids):
+        worker = next(w for w in workers if w.id == employee_id)
+        refusal = await _clock_refusal(session, worker.id, worker.name, body.kind, at, self_clock=False)
+        if refusal:
+            errors.append((f"employee_ids[{i}]", refusal))
+    if errors:
+        detail = " ".join(e[1] if isinstance(e, tuple) else e.message for e in errors)
+        raise Problem("SEQUENCE_VIOLATION", f"Nobody was clocked in. {detail}", errors)
+    events = [await _record_clock(session, user, w, body.kind, at, now=now, location=None, app=app) for w in workers]
+    await session.flush()
+    return ClockEventBatchOut(items=[clock_view(e) for e in events])
+
+
+async def _self_clock(
+    session: AsyncSession, user: AuthUser, body: CreateClockEventRequest, *, now: datetime, app: str | None
+) -> ClockEventOut:
+    if not user.has("clock.self"):
+        raise Problem("VALIDATION_ERROR", "Choose who to clock in.", [("employee_id", "Required")])
+    if not await flag_enabled(session, EMPLOYEE_SELF_CLOCK, user.tenant_id):
+        raise Problem("FORBIDDEN", "Your manager clocks you in and out.")
+    if body.lat is None or body.lon is None or body.accuracy_m is None:
+        missing = [f for f in ("lat", "lon", "accuracy_m") if getattr(body, f) is None]
+        raise Problem(
+            "VALIDATION_ERROR",
+            "Your location is needed.",
+            [(f, "Your location is needed to clock in") for f in missing],
+        )
+    worker = await session.get(User, user.id)
+    if worker is None:
+        raise not_found("Employee")
+    refusal = await _clock_refusal(session, user.id, user.name, body.kind, now, self_clock=True)
+    if refusal:
+        raise Problem("SEQUENCE_VIOLATION", refusal)
+    location = (body.lat, body.lon, body.accuracy_m)
+    event = await _record_clock(session, user, worker, body.kind, now, now=now, location=location, app=app)
+    await session.flush()
+    return clock_view(event)
+
+
+async def _crew_member(session: AsyncSession, user: AuthUser, employee_id: str, field: str) -> User:
+    """A worker a manager may clock in: an employee of a section they can see."""
+    worker = await _find_worker(session, user, employee_id)
+    if worker.role != "employee":
+        raise Problem("VALIDATION_ERROR", "Only crew members are clocked in.", [(field, "Not a crew member")])
+    assert_section(user, await _first_section(session, worker.id))
+    return worker
+
+
+def _clock_time(occurred_at: datetime | None, now: datetime) -> datetime:
+    """A manager's clock time: now by default; not in the future (5 min for clock drift), not over 24 h ago."""
+    if occurred_at is None:
+        return now
+    if occurred_at > now + timedelta(minutes=5):
+        raise Problem("VALIDATION_ERROR", "That time is in the future.", [("occurred_at", "Cannot be in the future")])
+    if occurred_at < now - timedelta(hours=24):
+        raise Problem("VALIDATION_ERROR", "Too long ago.", [("occurred_at", "More than 24 h ago")])
+    return occurred_at
+
+
+async def _clock_refusal(
+    session: AsyncSession, employee_id: str, name: str, kind: str, at: datetime, *, self_clock: bool
+) -> str | None:
+    """Why this clock event cannot be recorded (in after in, out without in, before the last event)."""
+    day_start, day_end = local_day_bounds(local_date(at))
+    last = (
+        await session.execute(
+            select(ClockEvent)
+            .where(
+                ClockEvent.employee_id == employee_id,
+                ClockEvent.occurred_at >= day_start,
+                ClockEvent.occurred_at < day_end,
+            )
+            .order_by(ClockEvent.occurred_at.desc(), ClockEvent.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    who = "You" if self_clock else name
+    if kind == "in" and last is not None and last.kind == "in":
+        return f"{who} clocked in at {local_hhmm(last.occurred_at)} already."
+    if kind == "out" and (last is None or last.kind != "in"):
+        return "Clock in before clocking out." if self_clock else f"{name} is not clocked in."
+    if last is not None and at < last.occurred_at:
+        step = "clock-in" if last.kind == "in" else "clock-out"
+        return f"Cannot be before the {step} at {local_hhmm(last.occurred_at)}."
+    return None
+
+
+async def _record_clock(
+    session: AsyncSession,
+    user: AuthUser,
+    worker: User,
+    kind: str,
+    at: datetime,
+    *,
+    now: datetime,
+    location: tuple[float, float, float] | None,
+    app: str | None,
+) -> ClockEvent:
+    by_manager = location is None
+    lat, lon, accuracy = location if location is not None else (None, None, None)
+    event = ClockEvent(
+        id=new_id(),
+        tenant_id=user.tenant_id,
+        site_id=user.site_id,
+        employee_id=worker.id,
+        kind=kind,
+        occurred_at=at,
+        recorded_at=now,
+        lat=lat,
+        lon=lon,
+        accuracy_m=accuracy,
+        # Outside the boundary is still recorded; the manager sees the mismatch.
+        inside_site=None if lat is None or lon is None else await inside_site(session, user.site_id, lat, lon),
+        method="supervisor" if by_manager else "app",
+        recorded_by_id=user.id if by_manager else None,
+        recorded_by_name=user.name if by_manager else None,
+    )
+    session.add(event)
+    if kind == "in":
+        await _mark_from_clock_in(session, user, worker, at, now=now, by_manager=by_manager)
+    record_audit(
+        session, at=now, action=f"clock.{kind}", tenant_id=user.tenant_id, actor_id=user.id,
+        actor_name=user.name, app=app, target_type="clock_event", target_id=event.id,
+        after={"employee_id": worker.id, "occurred_at": at.isoformat(), "method": event.method},
+    )  # fmt: skip
+    return event
+
+
+async def _mark_from_clock_in(
+    session: AsyncSession, user: AuthUser, worker: User, at: datetime, *, now: datetime, by_manager: bool
+) -> None:
+    """ADD-16, ADD-40: clocking in during a shift records attendance as present, or late after the
+    grace period. A worker's own clock-in never overrides a manager's mark; a manager clocking someone
+    in replaces an earlier absent or leave mark (they came after all)."""
+    shift = await current_shift(session, worker.site_id, at)
+    if shift is None or not (shift.starts_at - timedelta(hours=2) <= at < shift.ends_at):
         return
-    section = await _first_section(session, user.id)
+    section = await _first_section(session, worker.id)
     if section not in shift.section_ids:
         return
-    if await session.get(AttendanceRecord, (shift.id, user.id)) is not None:
+    record = await session.get(AttendanceRecord, (shift.id, worker.id))
+    if record is not None and not (by_manager and record.status in ("absent", "leave")):
         return
     starts_at = await section_start(session, shift, section)
-    late = now > starts_at + LATE_GRACE
-    minutes = int((now - starts_at).total_seconds() // 60)
-    session.add(
-        AttendanceRecord(
-            shift_id=shift.id, employee_id=user.id, status="late" if late else "present",
-            reason=f"Clocked in {minutes} min after the {local_hhmm(starts_at)} start" if late else None,
-            marked_by_id=None, marked_by_name="System (clock-in)", marked_at=now,
-        )
-    )  # fmt: skip
+    late = at > starts_at + LATE_GRACE
+    minutes = int((at - starts_at).total_seconds() // 60)
+    status = "late" if late else "present"
+    reason = f"Clocked in {minutes} min after the {local_hhmm(starts_at)} start" if late else None
+    marked_by_id, marked_by_name = (user.id, user.name) if by_manager else (None, "System (clock-in)")
+    if record is None:
+        session.add(
+            AttendanceRecord(
+                shift_id=shift.id, employee_id=worker.id, status=status, reason=reason,
+                marked_by_id=marked_by_id, marked_by_name=marked_by_name, marked_at=now,
+            )
+        )  # fmt: skip
+    else:
+        record.status, record.reason = status, reason
+        record.marked_by_id, record.marked_by_name, record.marked_at = marked_by_id, marked_by_name, now
 
 
 async def _first_section(session: AsyncSession, user_id: str) -> str | None:
@@ -543,7 +669,8 @@ async def list_clock_events(
 
 def _mismatch(status: str | None, clock_in: ClockEvent | None) -> str | None:
     """Self clock-in and the supervisor's mark are separate facts; explain when they disagree."""
-    outside = clock_in is not None and not clock_in.inside_site
+    # A manager's clock-in has no location (inside_site None): never "outside" (ADD-40).
+    outside = clock_in is not None and clock_in.inside_site is False
     if status is None:
         return "Clock-in was outside the site boundary" if outside else None
     if status in ("present", "late") and clock_in is None:
@@ -553,7 +680,10 @@ def _mismatch(status: str | None, clock_in: ClockEvent | None) -> str | None:
     return "Clock-in was outside the site boundary" if outside else None
 
 
-async def _first_clock_ins(session: AsyncSession, shift: Shift, employee_ids: Sequence[str]) -> dict[str, ClockEvent]:
+async def _day_clocks(
+    session: AsyncSession, shift: Shift, employee_ids: Sequence[str]
+) -> dict[str, tuple[ClockEvent | None, ClockEvent | None]]:
+    """Per worker on the shift's date: the first clock-in, and the last event when it is a clock-out."""
     if not employee_ids:
         return {}
     start, end = local_day_bounds(shift.date)
@@ -562,22 +692,28 @@ async def _first_clock_ins(session: AsyncSession, shift: Shift, employee_ids: Se
             select(ClockEvent)
             .where(
                 ClockEvent.employee_id.in_(employee_ids),
-                ClockEvent.kind == "in",
                 ClockEvent.occurred_at >= start,
                 ClockEvent.occurred_at < end,
             )
-            .order_by(ClockEvent.occurred_at.asc())
+            .order_by(ClockEvent.occurred_at.asc(), ClockEvent.id.asc())
         )
     ).scalars()
-    first: dict[str, ClockEvent] = {}
+    by_worker: dict[str, list[ClockEvent]] = {}
     for event in rows:
-        first.setdefault(event.employee_id, event)
-    return first
+        by_worker.setdefault(event.employee_id, []).append(event)
+    return {
+        worker: (next((e for e in events if e.kind == "in"), None), events[-1] if events[-1].kind == "out" else None)
+        for worker, events in by_worker.items()
+    }
 
 
 def attendance_view(
-    shift: Shift, worker: User, record: AttendanceRecord | None, clock_in: ClockEvent | None
+    shift: Shift,
+    worker: User,
+    record: AttendanceRecord | None,
+    clocks: tuple[ClockEvent | None, ClockEvent | None] = (None, None),
 ) -> AttendanceOut:
+    clock_in, clock_out = clocks
     status = record.status if record else None
     return AttendanceOut(
         employee=PersonRef(id=worker.id, name=worker.name),
@@ -587,6 +723,8 @@ def attendance_view(
         marked_by_name=record.marked_by_name if record else None,
         marked_at=record.marked_at if record else None,
         clock_in=clock_view(clock_in) if clock_in else None,
+        clock_out=clock_view(clock_out) if clock_out else None,
+        job=worker.job,
         mismatch=_mismatch(status, clock_in),
     )
 
@@ -620,8 +758,8 @@ async def list_attendance(
             )
         ).scalars()
     }
-    clock_ins = await _first_clock_ins(session, shift, ids)
-    return [attendance_view(shift, w, records.get(w.id), clock_ins.get(w.id)) for w in workers], cursor
+    clocks = await _day_clocks(session, shift, ids)
+    return [attendance_view(shift, w, records.get(w.id), clocks.get(w.id, (None, None))) for w in workers], cursor
 
 
 async def mark_attendance(
@@ -658,5 +796,5 @@ async def mark_attendance(
         after={"status": body.status, "reason": reason},
     )  # fmt: skip
     await session.flush()
-    clock_in = (await _first_clock_ins(session, shift, [worker.id])).get(worker.id)
-    return attendance_view(shift, worker, record, clock_in)
+    clocks = (await _day_clocks(session, shift, [worker.id])).get(worker.id, (None, None))
+    return attendance_view(shift, worker, record, clocks)

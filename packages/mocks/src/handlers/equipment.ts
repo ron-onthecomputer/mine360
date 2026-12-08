@@ -1,4 +1,4 @@
-import { CreateEquipmentRequest, CreateOperatingProfileRequest, type Deployment, type OperatingProfile, type TrackPoint } from "@mine360/schemas";
+import { SetCarryCapacityRequest, CreateEquipmentRequest, CreateOperatingProfileRequest, type Deployment, type OperatingProfile, type TrackPoint } from "@mine360/schemas";
 import { HttpResponse, type HttpHandler } from "msw/http";
 import { computeEstimates } from "../estimates";
 import { assertSection, canSeeDeployment, paginate, periodFilter, periodOrToday } from "../helpers";
@@ -129,10 +129,14 @@ export function equipmentHandlers(r: Router): HttpHandler[] {
       if (db.equipment.some((e) => e.code === code)) {
         throw problem("VALIDATION_ERROR", "That code is taken.", [{ field: "code", message: `${code} is already in the register` }]);
       }
+      // ADD-50: a tipper's designed carry capacity is recorded when it is registered.
+      if (input.category === "tipper" && input.designed_capacity_t === undefined) {
+        throw problem("VALIDATION_ERROR", "Enter the tipper's designed capacity.", [{ field: "designed_capacity_t", message: "Enter how many tonnes a full load carries" }]);
+      }
       const machine: MockEquipment = {
         id: ctx.newId("eq"), code, category: input.category, make_model: input.make_model?.trim() || null,
         tank_capacity_l: input.tank_capacity_l, status: "available", version: 1, section_id: sectionId,
-        fuel_type: input.fuel_type ?? "diesel",
+        fuel_type: input.fuel_type ?? "diesel", designed_capacity_t: input.designed_capacity_t ?? null,
       };
       db.equipment.push(machine);
       if (!user.permissions.includes("equipment.register.edit")) {
@@ -143,6 +147,18 @@ export function equipmentHandlers(r: Router): HttpHandler[] {
         });
       }
       return created(publicEquipment(machine));
+    }),
+
+    // ADD-50: an existing tipper's designed carry capacity (the register is the Site manager's, INV-04).
+    r.post("/equipment/:id/carry-capacity", { permission: "equipment.register.edit" }, ({ ctx, params, body }) => {
+      const machine = findEquipment(ctx.db(), params.id ?? "");
+      const input = parseBody(SetCarryCapacityRequest, body);
+      if (machine.category !== "tipper") {
+        throw problem("VALIDATION_ERROR", "Only tippers have a carry capacity.", [{ field: "designed_capacity_t", message: "Only for tippers" }]);
+      }
+      machine.designed_capacity_t = input.designed_capacity_t;
+      machine.version += 1;
+      return ok(publicEquipment(machine));
     }),
 
     r.get("/equipment/:id", { permission: ["equipment.view", "deployment.release"] }, ({ ctx, params }) =>
@@ -166,7 +182,7 @@ export function equipmentHandlers(r: Router): HttpHandler[] {
       if (input.tank_capacity_l !== machine.tank_capacity_l) {
         throw problem(
           "TANK_MISMATCH",
-          `The machine register says ${machine.code} has a ${machine.tank_capacity_l} L tank. The Project Manager must resolve this in the register.`,
+          `The machine register says ${machine.code} has a ${machine.tank_capacity_l} L tank. A Site manager must resolve this in the register.`,
           [{ field: "tank_capacity_l", message: `Register says ${machine.tank_capacity_l} L` }],
         );
       }

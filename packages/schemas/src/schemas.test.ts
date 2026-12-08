@@ -36,7 +36,7 @@ import * as samples from "./testing/samples";
 
 describe("entity schemas accept valid samples", () => {
   const cases = [
-    ["Me", Me, samples.meSupervisor],
+    ["Me", Me, samples.meSiteManager],
     ["Equipment", Equipment, samples.ex01],
     ["OperatingProfile", OperatingProfile, samples.ex01Profile],
     ["Shift", Shift, samples.shift],
@@ -45,6 +45,7 @@ describe("entity schemas accept valid samples", () => {
     ["DeploymentEvent (manual)", DeploymentEvent, samples.departedManual],
     ["DeploymentEstimates", DeploymentEstimates, samples.estimates],
     ["ClockEvent", ClockEvent, samples.clockIn],
+    ["ClockEvent (by a manager, ADD-40)", ClockEvent, samples.managerClockIn],
     ["Attendance", Attendance, samples.attendance],
     ["LivePosition", LivePosition, samples.livePosition],
     ["Geofence", Geofence, samples.geofence],
@@ -78,7 +79,7 @@ describe("entity schemas accept valid samples", () => {
   });
 
   it("parses login responses", () => {
-    expect(LoginResponse.safeParse({ access_token: "jwt", me: samples.meSupervisor }).success).toBe(true);
+    expect(LoginResponse.safeParse({ access_token: "jwt", me: samples.meSiteManager }).success).toBe(true);
   });
 });
 

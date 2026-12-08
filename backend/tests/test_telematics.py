@@ -82,7 +82,7 @@ async def _open(
 
 @pytest.mark.parametrize(
     ("alias", "site", "code"),
-    [(None, "site_riverbed", 4401), ("cashier", "site_riverbed", 4403), ("pm", "site_nowhere", 4404)],
+    [(None, "site_riverbed", 4401), ("cashier", "site_riverbed", 4403), ("manager", "site_nowhere", 4404)],
 )
 async def test_socket_close_codes(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock, settings: Settings,
@@ -102,7 +102,7 @@ async def test_socket_close_codes(
 async def test_expired_token_is_refused(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock, settings: Settings
 ) -> None:
-    token = (await demo_sign_in(client, "pm")).access_token
+    token = (await demo_sign_in(client, "manager")).access_token
     clock.set(PINNED_NOW + timedelta(seconds=settings.jwt_access_ttl + 1))
     socket = FakeSocket(token)
 
@@ -114,7 +114,7 @@ async def test_expired_token_is_refused(
 async def test_first_message_is_a_snapshot_then_updates(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock, settings: Settings
 ) -> None:
-    token = (await demo_sign_in(client, "pm")).access_token
+    token = (await demo_sign_in(client, "manager")).access_token
     broadcaster = InProcessBroadcaster()
     socket = FakeSocket(token)
     task = asyncio.create_task(_open(socket, "site_riverbed", riverbed, clock, settings, broadcaster))
@@ -202,7 +202,7 @@ async def test_a_base_camp_exit_adds_gps_departure_beside_the_manual_one(
     assert fence is not None
     exit_at = _exit_time(vehicle, fence, local_time(DAY, "15:00"))
     clock.set(exit_at + timedelta(seconds=20))
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     manual = await client.post(
         "/api/v1/deployments/dep_fl01/depart", json={"occurred_at": (exit_at - timedelta(minutes=1)).isoformat()},
         headers={**farai.headers, **idem()},
@@ -237,7 +237,7 @@ async def test_a_base_camp_entry_returns_a_finished_deployment(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
 ) -> None:
     clock.set(local_time(DAY, "17:00"))
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     headers = {**farai.headers}
     for path, body in [
         ("depart", {"occurred_at": local_time(DAY, "15:00").isoformat()}),
@@ -267,7 +267,7 @@ async def test_a_base_camp_entry_returns_a_finished_deployment(
 
 
 async def test_track_returns_stored_fixes_in_the_period(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     period = {"from": local_time(DAY, "06:00").isoformat(), "to": local_time(DAY, "07:00").isoformat()}
 
     hour = (await client.get("/api/v1/equipment/eq_ex01/track", params=period, headers=pm.headers)).json()

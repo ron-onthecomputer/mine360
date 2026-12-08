@@ -299,7 +299,7 @@ async def _unconfirmed_drivers(
             AttentionItem(
                 id=f"att_driver_{m.equipment_id}", severity="warning", kind="unconfirmed_driver",
                 title=f"{m.code} is moving without a confirmed driver",
-                detail=f"{detail} Who is in the cab needs a cab sensor (hardware).", link="/crew",
+                detail=f"{detail} Who is in the cab needs a cab sensor (hardware).", link="/shift/crew",
                 section_id=m.section_id, occurred_at=now,
             )
         )  # fmt: skip
@@ -915,7 +915,7 @@ async def people_performance(
                 leave=statuses.count("leave"),
                 unmarked=sum(1 for s in statuses if s is None),
                 hours_clocked=_round(hours),
-                clock_ins_outside_site=sum(1 for c in clocks[person.id] if c.kind == "in" and not c.inside_site),
+                clock_ins_outside_site=sum(1 for c in clocks[person.id] if c.kind == "in" and c.inside_site is False),
                 deployments=len(deployments[person.id]),
                 cycles_accepted=sum(e.scoops.accepted or 0 for e in with_camera) if with_camera else None,
                 camera_estimate_t=_round(sum(v.value or 0 for v in camera)) if camera else None,

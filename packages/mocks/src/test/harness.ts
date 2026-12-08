@@ -61,7 +61,7 @@ export function useMockApi(options: MockApiOptions = {}) {
   }
 
   const tokens = new Map<string, string>();
-  /** Signs in a demo user by alias (boss, pm, supervisor, employee, storekeeper, cashier, admin). */
+  /** Signs in a demo user by alias (boss, manager, farai, employee, storekeeper, cashier, admin). */
   async function login(alias: string): Promise<string> {
     const cached = tokens.get(`${alias}@${clock.now.toISOString()}`);
     if (cached) return cached;

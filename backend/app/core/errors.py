@@ -24,6 +24,7 @@ STATUS_BY_CODE: dict[str, int] = {
     "SEQUENCE_VIOLATION": 409,
     "VERSION_CONFLICT": 409,  # CONTRACT-PROPOSAL (CQ-43)
     "TANK_MISMATCH": 422,
+    "ORE_GRADE_REQUIRED": 422,  # ADD-43 (CQ-68)
     "SECTION_FORBIDDEN": 403,
     "MEASUREMENT_REQUIRED_OR_REASON": 422,
     "IDEMPOTENCY_KEY_REUSED": 422,
@@ -42,6 +43,7 @@ TITLE_BY_CODE: dict[str, str] = {
     "SEQUENCE_VIOLATION": "Not allowed at this stage",
     "VERSION_CONFLICT": "Changed by someone else",
     "TANK_MISMATCH": "Tank size does not match the machine register",
+    "ORE_GRADE_REQUIRED": "Ore grading needed first",
     "SECTION_FORBIDDEN": "Outside your sections",
     "MEASUREMENT_REQUIRED_OR_REASON": "Measurement or reason required",
     "IDEMPOTENCY_KEY_REUSED": "Idempotency key already used",

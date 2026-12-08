@@ -4,7 +4,8 @@ import { Button, DataTable, dataTableColumns, VEHICLE_KIND_LABELS, vehicleKind, 
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { EquipmentDrawer, RegisterEquipmentDialog, RequirePermission } from "@mine360/auth";
+import { EquipmentDrawer, RegisterEquipmentDialog, RequirePermission, usePermission } from "@mine360/auth";
+import { CarryCapacityDialog } from "../components/carry-capacity-dialog";
 
 const col = dataTableColumns<Equipment>();
 
@@ -14,6 +15,8 @@ export function RegisterPage() {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get("machine");
   const [registering, setRegistering] = useState(false);
+  const [loadFor, setLoadFor] = useState<Equipment | null>(null);
+  const canEditRegister = usePermission("equipment.register.edit");
   const items = list.data?.items ?? [];
   const selected = items.find((e) => e.id === selectedId) ?? null;
   const open = (id: string | null) =>
@@ -40,6 +43,26 @@ export function RegisterPage() {
     col.accessor((e) => VEHICLE_KIND_LABELS[vehicleKind(e.category)], { id: "type", header: "Type" }),
     col.accessor((e) => e.make_model ?? "", { id: "make_model", header: "Make and model" }),
     col.accessor("tank_capacity_l", { header: "Tank (L)" }),
+    // ADD-50: a tipper's designed load: what one trip counted at the gate stands for.
+    col.accessor((e) => e.designed_capacity_t ?? "", {
+      id: "load",
+      header: "Load per trip (t)",
+      cell: (c) => {
+        const machine = c.row.original;
+        if (machine.category !== "tipper") return <span className="text-muted-foreground">—</span>;
+        return (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            {machine.designed_capacity_t ? <span className="tabular-nums">{machine.designed_capacity_t}</span> : <span className="font-semibold">Not set</span>}
+            {canEditRegister ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setLoadFor(machine)}>
+                <span aria-hidden="true">Set load</span>
+                <span className="sr-only">{`Set load for ${machine.code}`}</span>
+              </Button>
+            ) : null}
+          </span>
+        );
+      },
+    }),
     col.accessor("status", { header: "Status", cell: (c) => <span className="capitalize">{c.getValue()}</span> }),
     col.display({
       id: "actions",
@@ -61,6 +84,7 @@ export function RegisterPage() {
         </Button>
       </RequirePermission>
       {registering ? <RegisterEquipmentDialog onClose={() => setRegistering(false)} onCreated={(m) => open(m.id)} /> : null}
+      {loadFor ? <CarryCapacityDialog machine={loadFor} onClose={() => setLoadFor(null)} /> : null}
       <DataTable
         caption="Machine register"
         columns={columns}

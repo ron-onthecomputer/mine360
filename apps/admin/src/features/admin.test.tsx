@@ -114,7 +114,7 @@ describe("Devices", () => {
     expect(within(first).getByText("Stale")).toBeInTheDocument();
     expect(first).toHaveAttribute("data-tone", "warning");
     expect(within(first).getByText("Simulated – pilot pending")).toBeInTheDocument();
-    expect(within(rowOf(within(table).getByText("Farai Ncube (supervisor phone)"))).getByText("Real device")).toBeInTheDocument();
+    expect(within(rowOf(within(table).getByText("Farai Ncube (manager phone)"))).getByText("Real device")).toBeInTheDocument();
   });
 
   it("filters by data source and type", async () => {
@@ -151,7 +151,7 @@ describe("Tenants, audit and flags", () => {
     expect(riverbed).toHaveTextContent("Active");
     expect(screen.getByRole("region", { name: "Kadoma Alluvial Co-op" })).toHaveTextContent("Trial");
     const table = screen.getByRole("table", { name: "Users" });
-    expect(within(rowOf(await within(table).findByText("Tatenda Moyo"))).getByText("Project Manager")).toBeInTheDocument();
+    expect(within(rowOf(await within(table).findByText("Tatenda Moyo"))).getByText("Site manager")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Tenant"), "Kadoma Alluvial Co-op");
     await waitFor(() => expect(within(table).queryByText("Tatenda Moyo")).not.toBeInTheDocument());
     expect(within(rowOf(within(table).getByText("Ropafadzo Moyo"))).getByText("Never signed in")).toBeInTheDocument();
@@ -166,7 +166,7 @@ describe("Tenants, audit and flags", () => {
     await user.type(screen.getByLabelText("Search the audit log"), "cash.approved");
     const row = rowOf((await within(table).findAllByText("cash.approved"))[0] as HTMLElement);
     expect(row).toHaveTextContent("Tatenda Moyo");
-    expect(row).toHaveTextContent("Project Manager");
+    expect(row).toHaveTextContent("Site manager");
   });
 
   it("shows feature flags read-only, with Roadmap on unbuilt features", async () => {

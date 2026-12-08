@@ -155,13 +155,13 @@ export function problemMessage(error: unknown): ProblemMessage {
     case "SECTION_FORBIDDEN":
       return {
         title: "Outside your sections",
-        detail: `${problem.detail || "This belongs to another section."} Ask that section's supervisor or the Project Manager.`,
+        detail: `${problem.detail || "This belongs to another section."} Ask a Site manager.`,
         retryable: false,
       };
     case "FORBIDDEN":
       return {
         title: "Your role cannot do this",
-        detail: problem.detail || "Ask the Project Manager if you need this.",
+        detail: problem.detail || "Ask a Site manager if you need this.",
         retryable: false,
       };
     case "UNAUTHENTICATED":

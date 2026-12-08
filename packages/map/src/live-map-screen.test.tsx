@@ -45,7 +45,7 @@ const codes = (list: HTMLElement) => within(list).getAllByRole("button").map((b)
 
 describe("LiveMapScreen", () => {
   it("shows the whole site from the simulated feed, labelled as simulated", async () => {
-    await signIn("pm");
+    await signIn("manager");
     renderScreen();
     const list = await machineList();
     await waitFor(() => expect(codes(list)).toEqual(["EX 01", "EX 02", "FL 01", "TT 01", "TT 02", "TT 03"]), { timeout: 10_000 });
@@ -59,7 +59,7 @@ describe("LiveMapScreen", () => {
   });
 
   it("opens the side panel with state, operator, fuel estimate (EstimateBadge) and deployment link", async () => {
-    await signIn("pm");
+    await signIn("manager");
     const router = renderScreen();
     const user = userEvent.setup();
     const list = await machineList();
@@ -80,7 +80,7 @@ describe("LiveMapScreen", () => {
   });
 
   it("says plainly when a machine has no active deployment (no zero fuel)", async () => {
-    await signIn("pm");
+    await signIn("manager");
     renderScreen();
     const user = userEvent.setup();
     await user.click(await within(await machineList()).findByRole("button", { name: /EX 01/ }));
@@ -89,14 +89,14 @@ describe("LiveMapScreen", () => {
   });
 
   it("limits a supervisor to machines deployed in their sections", async () => {
-    await signIn("supervisor");
+    await signIn("farai");
     renderScreen({ sectionIds: ["sec_north"] });
     const list = await machineList();
     await waitFor(() => expect(codes(list)).toEqual(["EX 01", "FL 01", "TT 01", "TT 02"]), { timeout: 10_000 });
   });
 
   it("filters by machine type and state", async () => {
-    await signIn("pm");
+    await signIn("manager");
     renderScreen();
     const user = userEvent.setup();
     const list = await machineList();

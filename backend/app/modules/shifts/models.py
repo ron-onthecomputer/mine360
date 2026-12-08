@@ -6,7 +6,20 @@ import datetime as dt
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, Float, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -58,10 +71,20 @@ class AttendanceRecord(Base):
 
 
 class ClockEvent(Base):
-    """Self clock-in/out with location. Outside the site is still recorded (the supervisor sees it)."""
+    """A clock-in or clock-out. "app" = the worker's own phone, with its location (outside the site is
+    still recorded); "supervisor" = a Site manager clocked the worker in or out (ADD-40): no location,
+    the manager's name kept as recorded_by_name (INV-02: Manual, by <name>)."""
 
     __tablename__ = "clock_events"
-    __table_args__ = (Index("ix_clock_events_employee_occurred", "employee_id", "occurred_at"),)
+    __table_args__ = (
+        Index("ix_clock_events_employee_occurred", "employee_id", "occurred_at"),
+        CheckConstraint(
+            "method = 'supervisor' OR (lat IS NOT NULL AND lon IS NOT NULL AND accuracy_m IS NOT NULL"
+            " AND inside_site IS NOT NULL)",
+            name="app_has_location",
+        ),
+        CheckConstraint("method = 'app' OR recorded_by_name IS NOT NULL", name="manager_named"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -72,13 +95,15 @@ class ClockEvent(Base):
     )
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    lat: Mapped[float] = mapped_column(Float)
-    lon: Mapped[float] = mapped_column(Float)
-    accuracy_m: Mapped[float] = mapped_column(Float)
-    inside_site: Mapped[bool] = mapped_column(Boolean)
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    accuracy_m: Mapped[float | None] = mapped_column(Float)
+    inside_site: Mapped[bool | None] = mapped_column(Boolean)
     method: Mapped[str] = mapped_column(
         Enum("app", "supervisor", name="clock_method", native_enum=False, create_constraint=True, length=16)
     )
+    recorded_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    recorded_by_name: Mapped[str | None] = mapped_column(Text)
 
 
 class ShiftSectionHours(Base):

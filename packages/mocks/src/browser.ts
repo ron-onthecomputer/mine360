@@ -125,7 +125,7 @@ export async function startMocks(options: StartMocksOptions = {}): Promise<MockA
   window.__mine360ResetMocks = reset;
   window.__mine360Mocks = { reset, failNext: api.failNext, stats: api.stats };
   console.info(
-    "[mocks] Mine360 mock API is running (simulated data). Demo users: boss, pm, supervisor, employee, " +
+    "[mocks] Mine360 mock API is running (simulated data). Demo users: boss, manager, farai, employee, " +
       'storekeeper, cashier, admin — password "demo". Reset with window.__mine360ResetMocks().',
   );
   return api;

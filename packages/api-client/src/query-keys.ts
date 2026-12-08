@@ -1,5 +1,13 @@
 import type {
   AuditListParams,
+  ExecutivePeriodParams,
+  MachineDayParams,
+  BudgetPlanListParams,
+  OreGradingListParams,
+  StockpileSummaryParams,
+  TripCountListParams,
+  WashPlantRunListParams,
+  ProductionPlanParams,
   CashRequestListParams,
   ClockEventListParams,
   CorrectionListParams,
@@ -134,6 +142,47 @@ export const queryKeys = {
     sales: (params: DatePeriodParams) => ["finance", "sales", p(params)] as const,
     pnl: (params: PnlParams) => ["finance", "pnl", p(params)] as const,
     summary: (params: DatePeriodParams) => ["finance", "summary", p(params)] as const,
+  },
+
+  // Phase 4 (CONTRACT-PROPOSAL, CQ-68): ore gradings, daily production plans, task plans.
+  oreGradings: {
+    all: () => ["ore-gradings"] as const,
+    list: (params?: OreGradingListParams) => ["ore-gradings", p(params)] as const,
+  },
+  productionPlans: {
+    all: () => ["production-plans"] as const,
+    period: (params: ProductionPlanParams) => ["production-plans", p(params)] as const,
+  },
+  taskPlans: {
+    all: () => ["task-plans"] as const,
+    detail: (deploymentId: string) => ["task-plans", deploymentId] as const,
+  },
+
+  // Phase 6 (CONTRACT-PROPOSAL, CQ-70): the Executive portal.
+  executive: {
+    all: () => ["executive"] as const,
+    summary: (params: ExecutivePeriodParams) => ["executive", "summary", p(params)] as const,
+    machines: (params: MachineDayParams) => ["executive", "machines", p(params)] as const,
+  },
+  // Phase 5 (CONTRACT-PROPOSAL, CQ-69): stockpiles, trip counts, wash plant runs.
+  stockpiles: {
+    all: () => ["stockpiles"] as const,
+    list: (params?: PageParams) => ["stockpiles", "list", p(params)] as const,
+    summary: (params: StockpileSummaryParams) => ["stockpiles", "summary", p(params)] as const,
+  },
+  tripCounts: {
+    all: () => ["trip-counts"] as const,
+    list: (params?: TripCountListParams) => ["trip-counts", p(params)] as const,
+  },
+  washPlantRuns: {
+    all: () => ["wash-plant-runs"] as const,
+    list: (params?: WashPlantRunListParams) => ["wash-plant-runs", p(params)] as const,
+  },
+
+  // ADD-38: weekly budget plans (CONTRACT-PROPOSAL, CQ-67).
+  budget: {
+    all: () => ["budget-plans"] as const,
+    list: (params?: BudgetPlanListParams) => ["budget-plans", "list", p(params)] as const,
   },
 
   cash: {

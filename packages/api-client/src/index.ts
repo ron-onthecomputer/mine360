@@ -31,3 +31,4 @@ export { queryKeys } from "./query-keys";
 export * from "./hooks";
 export { applyServerErrors, toFieldPath, type ApplyServerErrorsOptions, type ApplyServerErrorsResult } from "./forms";
 export { useIdempotentSubmit, stableStringify, type IdempotentSubmit, type SubmitState } from "./use-idempotent-submit";
+export { useActionSubmit, type ActionSubmitOptions } from "./use-action-submit";

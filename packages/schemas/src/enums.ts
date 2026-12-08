@@ -22,17 +22,20 @@ export const MEASUREMENT_STATUSES = ["measured", "not_yet_available", "not_measu
 export const MeasurementStatus = z.enum(MEASUREMENT_STATUSES);
 export type MeasurementStatus = z.infer<typeof MeasurementStatus>;
 
-export const ESTIMATE_KINDS = ["expected", "camera_estimate", "gps_estimate", "forecast", "measured"] as const;
+// count_estimate: CONTRACT-PROPOSAL (CQ-69), stockpile tonnes from the guard's trip counts (ADD-46).
+export const ESTIMATE_KINDS = ["expected", "camera_estimate", "gps_estimate", "count_estimate", "forecast", "measured"] as const;
 export const EstimateKind = z.enum(ESTIMATE_KINDS);
 export type EstimateKind = z.infer<typeof EstimateKind>;
 
+// CONTRACT-PROPOSAL (CQ-65, ADD-37): "site_manager" replaces "project_manager" and "supervisor".
 export const ROLES = [
   "boss",
-  "project_manager",
-  "supervisor",
+  "site_manager",
   "employee",
   "storekeeper",
   "cashier",
+  // CONTRACT-PROPOSAL (CQ-69): ADD-49 the gate guard who counts tipper trips per stockpile.
+  "guard",
   "platform_admin",
 ] as const;
 export const Role = z.enum(ROLES);

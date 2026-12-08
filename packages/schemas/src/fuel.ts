@@ -43,6 +43,9 @@ export const FuelMovement = z.object({
   evidence: z.string().nullish(),
   level_after_l: z.number().nullish(),
   issue_estimate: IssueEstimate.nullish(),
+  // CONTRACT-PROPOSAL (CQ-68): ADD-58 an issue that took the machine past its planned litres for the
+  // day: recorded, and flagged for the Boss.
+  beyond_plan: z.boolean().nullish(),
 });
 export type FuelMovement = z.infer<typeof FuelMovement>;
 

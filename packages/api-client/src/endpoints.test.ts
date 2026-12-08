@@ -1,4 +1,4 @@
-import { deployment, departedByCamera, meSupervisor } from "@mine360/schemas/testing";
+import { deployment, departedByCamera, meSiteManager } from "@mine360/schemas/testing";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { HttpResponse, http } from "msw/http";
@@ -76,7 +76,7 @@ describe("positionsSocketUrl", () => {
 
 describe("useLoginMutation", () => {
   it("stores the access token in memory and seeds the me query", async () => {
-    server.use(http.post(url("/auth/login"), () => HttpResponse.json({ access_token: "jwt-1", me: meSupervisor })));
+    server.use(http.post(url("/auth/login"), () => HttpResponse.json({ access_token: "jwt-1", me: meSiteManager })));
     const queryClient = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children);
     const { result } = renderHook(() => useLoginMutation(), { wrapper });
@@ -84,6 +84,6 @@ describe("useLoginMutation", () => {
     await act(() => result.current.mutateAsync({ body: { phone_or_email: "farai@riverbed.test", password: "demo" } }));
 
     expect(getAccessToken()).toBe("jwt-1");
-    expect(queryClient.getQueryData(queryKeys.me())).toEqual(meSupervisor);
+    expect(queryClient.getQueryData(queryKeys.me())).toEqual(meSiteManager);
   });
 });

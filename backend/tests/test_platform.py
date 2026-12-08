@@ -18,7 +18,7 @@ BUSINESS = [
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize("alias", ["pm", "boss", "supervisor", "employee", "storekeeper", "cashier"])
+@pytest.mark.parametrize("alias", ["manager", "boss", "farai", "employee", "storekeeper", "cashier"])
 async def test_client_roles_cannot_reach_platform_endpoints(
     client: AsyncClient, riverbed: AsyncSession, alias: str
 ) -> None:
@@ -40,7 +40,7 @@ async def test_platform_admin_sees_no_client_business_data(client: AsyncClient, 
 
 async def test_health_reports_metrics_devices_and_backup(client: AsyncClient, riverbed: AsyncSession) -> None:
     admin = await demo_sign_in(client, "admin", app="admin")
-    await demo_sign_in(client, "supervisor", app="supervisor")  # a phone signs in
+    await demo_sign_in(client, "farai", app="supervisor")  # a phone signs in
 
     health = (await client.get("/api/v1/platform/health", headers=admin.headers)).json()
 
@@ -85,7 +85,7 @@ async def test_tenants_users_and_flags(client: AsyncClient, riverbed: AsyncSessi
     flags = (await client.get("/api/v1/platform/feature-flags", headers=admin.headers)).json()["items"]
 
     assert [(t["id"], t["status"], t["user_count"]) for t in tenants] == [
-        ("ten_riverbed", "active", 16), ("ten_kadoma", "trial", 3),
+        ("ten_riverbed", "active", 17), ("ten_kadoma", "trial", 3),
     ]  # fmt: skip
     assert tenants[0]["sites"] == [{"id": "site_riverbed", "name": "Riverbed"}]
     # No phone numbers or emails for the platform team.
@@ -104,7 +104,7 @@ async def test_audit_is_newest_first_and_searchable(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
 ) -> None:
     late_clock(clock)  # after every seeded record of the day
-    await demo_sign_in(client, "pm")
+    await demo_sign_in(client, "manager")
     admin = await demo_sign_in(client, "admin", app="admin")
 
     page = (await client.get("/api/v1/platform/audit", params={"limit": 200}, headers=admin.headers)).json()
@@ -119,4 +119,4 @@ async def test_audit_is_newest_first_and_searchable(
     assert all("released" in e["action"] for e in released["items"])
     ex01 = next(e for e in released["items"] if e["target_id"] == "dep_ex01")
     assert ex01["summary"].startswith("EX 01: released (manual)")
-    assert ex01["actor_role"] == "supervisor"
+    assert ex01["actor_role"] == "site_manager"

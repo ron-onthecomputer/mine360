@@ -47,12 +47,12 @@ def test_site_wide_roles_match_packages_schemas() -> None:
     assert set(_strings(block)) == SITE_WIDE_ROLES
 
 
-def test_supervisors_and_employees_never_issue_fuel() -> None:
-    """SCP-10: only the Fuel Controller (storekeeper) or the PM records a fuel issue."""
-    assert "fuel.issue" not in ROLE_PERMISSIONS["supervisor"]
+def test_employees_never_issue_fuel() -> None:
+    """SCP-10: only the Fuel Controller (storekeeper) or the Site manager records a fuel issue."""
     assert "fuel.issue" not in ROLE_PERMISSIONS["employee"]
+    assert "fuel.issue" not in ROLE_PERMISSIONS["cashier"]
     assert "fuel.issue" in ROLE_PERMISSIONS["storekeeper"]
-    assert "fuel.issue" in ROLE_PERMISSIONS["project_manager"]
+    assert "fuel.issue" in ROLE_PERMISSIONS["site_manager"]
 
 
 def test_site_overrides_replace_a_roles_defaults() -> None:
@@ -62,7 +62,7 @@ def test_site_overrides_replace_a_roles_defaults() -> None:
 
 async def test_require_permission_answers_403_forbidden(client: AsyncClient, world: World) -> None:
     employee = await sign_in(client, world.user("employee"), app="employee")
-    supervisor = await sign_in(client, world.user("supervisor"), app="supervisor")
+    supervisor = await sign_in(client, world.user("farai"), app="supervisor")
 
     refused = await client.get("/api/v1/_test/close-shift", headers=employee.headers)
     allowed = await client.get("/api/v1/_test/close-shift", headers=supervisor.headers)
@@ -72,14 +72,14 @@ async def test_require_permission_answers_403_forbidden(client: AsyncClient, wor
     assert allowed.status_code == 200
 
 
-async def test_supervisors_are_limited_to_their_sections(client: AsyncClient, world: World) -> None:
-    """The guide's example: Farai (North pit) cannot act on South pit."""
-    farai = await sign_in(client, world.user("supervisor"), app="supervisor")
-    tatenda = await sign_in(client, world.user("pm"))
+async def test_section_scoped_roles_are_limited_to_their_sections(client: AsyncClient, world: World) -> None:
+    """INV-20: an employee (North pit) cannot act on South pit; ADD-37: every Site manager is site-wide."""
+    tinashe = await sign_in(client, world.user("employee"), app="employee")
+    farai = await sign_in(client, world.user("farai"), app="supervisor")
 
-    own = await client.get(f"/api/v1/_test/sections/{world.north_id}", headers=farai.headers)
-    other = await client.get(f"/api/v1/_test/sections/{world.south_id}", headers=farai.headers)
-    pm = await client.get(f"/api/v1/_test/sections/{world.south_id}", headers=tatenda.headers)
+    own = await client.get(f"/api/v1/_test/sections/{world.north_id}", headers=tinashe.headers)
+    other = await client.get(f"/api/v1/_test/sections/{world.south_id}", headers=tinashe.headers)
+    pm = await client.get(f"/api/v1/_test/sections/{world.south_id}", headers=farai.headers)
 
     assert own.status_code == 200
     assert other.status_code == 403
@@ -100,8 +100,8 @@ def _user(role: str, sections: set[str]) -> AuthUser:
 
 
 def test_visible_sections_for_list_filters() -> None:
-    supervisor = _user("supervisor", {"north"})
-    pm = _user("project_manager", set())
+    supervisor = _user("employee", {"north"})
+    pm = _user("site_manager", set())
 
     assert visible_sections(pm) is None  # every section
     assert visible_sections(pm, ["south"]) == frozenset({"south"})

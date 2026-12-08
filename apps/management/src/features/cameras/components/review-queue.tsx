@@ -109,7 +109,7 @@ function ReviewItem({ observation, cameraName, machines }: ReviewItemProps) {
         </dl>
         <RequirePermission
           perm="camera.review"
-          fallback={<p className="text-sm text-muted-foreground">Waiting for the Project Manager to review.</p>}
+          fallback={<p className="text-sm text-muted-foreground">Waiting for a Site manager to review.</p>}
         >
           <div className="flex flex-wrap items-end gap-3">
             <FormRow id={selectId} label="Machine" error={errors.equipment_id?.message} hint="Attribute the observation to the machine you can see.">

@@ -25,7 +25,7 @@ describe("Demo reset (mock mode only)", () => {
     expect(screen.queryByRole("region", { name: "Demo data" })).not.toBeInTheDocument();
   });
 
-  it("resets the other three apps in hidden frames, then this app, after a confirmation", async () => {
+  it("resets the other two apps in hidden frames, then this app, after a confirmation", async () => {
     const reset = vi.fn();
     setMockControls({ reset });
     const user = userEvent.setup();
@@ -35,13 +35,12 @@ describe("Demo reset (mock mode only)", () => {
     await user.click(within(card).getByRole("button", { name: "Reset demo data" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Reset the demo data?" });
-    expect(dialog).toHaveTextContent("All four apps on this browser go back to “Fresh day”");
-    await user.click(within(dialog).getByRole("button", { name: "Reset all four apps" }));
+    expect(dialog).toHaveTextContent("All three apps on this browser go back to “Fresh day”");
+    await user.click(within(dialog).getByRole("button", { name: "Reset all three apps" }));
 
     const frames = [...document.querySelectorAll("iframe")];
     expect(frames.map((f) => f.src).sort()).toEqual([
       "http://localhost:5171/login?mock-reset=fresh-day",
-      "http://localhost:5172/login?mock-reset=fresh-day",
       "http://localhost:5173/login?mock-reset=fresh-day",
     ]);
     expect(frames.every((f) => f.hidden)).toBe(true);
@@ -50,7 +49,6 @@ describe("Demo reset (mock mode only)", () => {
 
     confirmFrom("http://localhost:5999", "fresh-day"); // another origin: ignored
     confirmFrom("http://localhost:5171", "fresh-day");
-    confirmFrom("http://localhost:5172", "fresh-day");
     expect(reset).not.toHaveBeenCalled();
     confirmFrom("http://localhost:5173", "fresh-day");
 
@@ -58,7 +56,6 @@ describe("Demo reset (mock mode only)", () => {
     expect(document.querySelectorAll("iframe")).toHaveLength(0);
     expect(JSON.parse(sessionStorage.getItem("mine360-demo-reset-result") ?? "{}")).toEqual({
       employee: "done",
-      supervisor: "done",
       management: "done",
       admin: "done",
     });
@@ -66,11 +63,11 @@ describe("Demo reset (mock mode only)", () => {
 
   it("shows the result of the reset after the page reloaded", () => {
     setMockControls({ reset: vi.fn() });
-    sessionStorage.setItem("mine360-demo-reset-result", JSON.stringify({ employee: "done", supervisor: "failed", management: "done", admin: "done" }));
+    sessionStorage.setItem("mine360-demo-reset-result", JSON.stringify({ employee: "failed", management: "done", admin: "done" }));
     render(<DemoResetCard />);
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Demo data reset");
-    expect(alert).toHaveTextContent("Supervisor");
+    expect(alert).toHaveTextContent("Employee");
     expect(alert).toHaveTextContent("not reached");
     expect(sessionStorage.getItem("mine360-demo-reset-result")).toBeNull();
   });

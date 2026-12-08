@@ -78,7 +78,7 @@ export function AssignmentCard({
       <EmptyState
         icon={HardHatIcon}
         title="No machine assigned to you today"
-        description="Your supervisor releases machines at the start of the shift. Check again later or ask them."
+        description="Your manager releases machines at the start of the shift. Check again later or ask them."
       />
     );
   }
@@ -104,7 +104,7 @@ export function AssignmentCard({
           ) : null}
           {supervisorName ? (
             <>
-              <dt className="text-muted-foreground">Supervisor</dt>
+              <dt className="text-muted-foreground">Manager</dt>
               <dd className="font-medium">{supervisorName}</dd>
             </>
           ) : null}

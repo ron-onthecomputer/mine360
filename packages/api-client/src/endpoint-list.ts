@@ -58,6 +58,7 @@ export const API_ENDPOINTS: readonly EndpointSpec[] = [
   get("/shifts/{id}/attendance", S.Paginated(S.Attendance), S.PageParams),
   { method: "PUT", path: "/shifts/{id}/attendance/{employee_id}", request: S.UpdateAttendanceRequest, response: S.Attendance },
   post("/clock-events", S.CreateClockEventRequest, S.ClockEvent),
+  post("/clock-events/batch", S.CreateClockEventBatchRequest, S.ClockEventBatch),
   get("/clock-events", S.Paginated(S.ClockEvent), S.ClockEventListParams),
   // deployments
   get("/deployments", S.Paginated(S.Deployment), S.DeploymentListParams),
@@ -85,6 +86,28 @@ export const API_ENDPOINTS: readonly EndpointSpec[] = [
   post("/fuel/movements", S.CreateFuelMovementRequest, S.FuelMovement),
   post("/fuel/counts", S.CreateFuelCountRequest, S.FuelTank),
   get("/fuel/reconciliation", S.Paginated(S.FuelReconRow), S.FuelReconciliationParams),
+  // production plan (Phase 4, CQ-68)
+  get("/ore-gradings", S.Paginated(S.OreGrading), S.OreGradingListParams),
+  post("/ore-gradings", S.CreateOreGradingRequest, S.OreGrading),
+  get("/production-plans", S.ProductionPlanPeriod, S.ProductionPlanParams),
+  { method: "PUT", path: "/production-plans/{date}", request: S.SetDailyPlanRequest, response: S.DailyPlan },
+  get("/deployments/{id}/task-plan", S.DeploymentTaskPlan),
+  { method: "PUT", path: "/deployments/{id}/task-plan", request: S.SetTaskPlanRequest, response: S.DeploymentTaskPlan },
+  // stockpiles, the gate and the wash plant (Phase 5, CQ-69)
+  get("/stockpiles", S.Paginated(S.Stockpile), S.PageParams),
+  post("/stockpiles", S.CreateStockpileRequest, S.Stockpile),
+  post("/stockpiles/{id}/archive", undefined, S.Stockpile),
+  get("/stockpiles/summary", S.StockpileSummary, S.StockpileSummaryParams),
+  get("/trip-counts", S.Paginated(S.TripCount), S.TripCountListParams),
+  post("/trip-counts", S.CreateTripCountRequest, S.TripCount),
+  get("/wash-plant-runs", S.Paginated(S.WashPlantRun), S.WashPlantRunListParams),
+  post("/wash-plant-runs", S.CreateWashPlantRunRequest, S.WashPlantRun),
+  post("/equipment/{id}/carry-capacity", S.SetCarryCapacityRequest, S.Equipment),
+  // weekly budget (ADD-38, CQ-67)
+  get("/budget-plans", S.Paginated(S.BudgetPlan), S.BudgetPlanListParams),
+  post("/budget-plans", S.CreateBudgetPlanRequest, S.BudgetPlan),
+  post("/budget-plans/{id}/lines", S.AddBudgetLineRequest, S.BudgetPlan),
+  post("/budget-plans/{id}/lines/{line_id}/decision", S.BudgetLineDecisionRequest, S.BudgetPlan),
   // cash
   get("/cash-requests", S.Paginated(S.CashRequest), S.CashRequestListParams),
   post("/cash-requests", S.CreateCashRequestRequest, S.CashRequest),
@@ -150,6 +173,9 @@ export const API_ENDPOINTS: readonly EndpointSpec[] = [
   post("/gold-sales", S.CreateGoldSaleRequest, S.GoldSale),
   get("/reports/pnl", S.ProfitAndLoss, S.PnlParams),
   get("/reports/summary", S.ReportSummary, S.DatePeriodParams),
+  // the Executive portal (Phase 6, CQ-70)
+  get("/executive/summary", S.ExecutiveSummary, S.ExecutivePeriodParams),
+  get("/executive/machines", S.MachineDay, S.MachineDayParams),
   get("/people/performance", S.Paginated(S.PersonPerformance), S.PeoplePerformanceParams),
   get("/settings", S.SiteSettings),
   get("/safety-rules", S.SafetyRules),

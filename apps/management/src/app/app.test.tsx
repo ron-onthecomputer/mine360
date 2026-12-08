@@ -32,10 +32,29 @@ describe("management app", () => {
 
   it("shows the navigation in the order of claude.md §6", async () => {
     renderApp();
-    await signIn("pm");
+    await signIn("manager");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const names = within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent);
-    expect(names).toEqual(["Overview", "Live Map", "Equipment", "Cameras", "Project control", "Production", "Cash", "Fuel", "People", "Reports", "Site chat", "Settings"]);
+    expect(names).toEqual([
+      "Overview", "Shift", "Deployments", "Live Map", "Equipment", "Cameras", "Project control", "Production plan", "Cash", "Fuel", "People", "Reports",
+      "Site chat", "Settings",
+    ]);
+  });
+
+  it("gives the Fuel Controller and the cashier only their pages (ADD-37)", async () => {
+    renderApp();
+    await signIn("storekeeper");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const names = within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent);
+    expect(names).toEqual(["Shift", "Deployments", "Equipment", "Fuel", "Site chat"]);
+    // Without the Overview, the Fuel Controller lands on Fuel, not on a Shift tab.
+    expect(await screen.findByRole("heading", { level: 1, name: "Fuel" })).toBeInTheDocument();
+  });
+
+  it("lands the cashier on Cash (ADD-37)", async () => {
+    renderApp();
+    await signIn("cashier");
+    expect(await screen.findByRole("heading", { level: 1, name: "Cash" })).toBeInTheDocument();
   });
 
   it("shows the wrong-workspace screen to a user from another app", async () => {
@@ -47,7 +66,7 @@ describe("management app", () => {
 
   it("shows Page not found inside the app for an unknown path", async () => {
     renderApp("/does-not-exist");
-    await signIn("pm");
+    await signIn("manager");
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to start" })).toHaveAttribute("href", "/");
   });
@@ -73,7 +92,7 @@ describe("management app", () => {
 
   it("opens Equipment on the Register tab, with the other tabs beside it", async () => {
     renderApp("/equipment");
-    await signIn("pm");
+    await signIn("manager");
     const tabs = await screen.findByRole("navigation", { name: "Equipment sections" });
     expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["Register", "Allocations", "Shift work", "Reports"]);
     expect(await screen.findByRole("table", { name: "Machine register" })).toBeInTheDocument();
@@ -81,7 +100,7 @@ describe("management app", () => {
 
   it("lists notifications under the bell and acknowledges one", async () => {
     renderApp();
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: /Notifications, \d+ not acknowledged/ }));
     const button = (await screen.findAllByRole("button", { name: /^Acknowledge:/ }))[0];
     if (!button) throw new Error("No notification to acknowledge");

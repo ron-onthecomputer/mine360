@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -61,6 +62,8 @@ class FuelMovement(Base):
     evidence: Mapped[str | None] = mapped_column(Text)
     # ADD-26: the machine's tank level just after the issue, when the issuer read it.
     level_after_l: Mapped[float | None] = mapped_column(Float)
+    # ADD-58 (CQ-68): an issue that took the machine past its fuel plan for the day (flagged for the Boss).
+    beyond_plan: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -123,3 +126,5 @@ class FuelRequest(Base):
     received_confirmed_by_name: Mapped[str | None] = mapped_column(Text)
     lasts_until_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lasts_assumptions: Mapped[list[str] | None] = mapped_column(JSONB)
+    # ADD-58 (CQ-68): the check against the machine's fuel plan for the day (FuelPlanCheck as JSON).
+    plan_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

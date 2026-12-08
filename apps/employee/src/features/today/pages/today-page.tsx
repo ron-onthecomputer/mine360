@@ -12,6 +12,7 @@ import { pickTodayDeployment, useMyDay } from "../../shared/hooks/use-my-day";
 import { AssignmentCard } from "../components/assignment-card";
 import { EndChecklistCard, StartChecklistCard } from "../components/checklists";
 import { ClockCard } from "../components/clock-card";
+import { WaitingClockCard } from "../components/waiting-clock-card";
 import { MyReportsCard, SafetyRulesCard } from "../components/safety-parts";
 import {
   AssignmentConfirmation,
@@ -19,13 +20,14 @@ import {
   MyAlertsCard,
   ProgressCard,
   ShiftStatus,
+  TaskPlanCard,
   TasksCard,
 } from "../components/my-day-parts";
 
 const LINK = ACTION_TILE_CLASS;
 
 /**
- * Today (docs/role-scope.md §3.1): my status, the Safety stop, clock in/out, my assignment with
+ * Today (docs/role-scope.md §3.1): my status, the Safety stop, my clock-in (by my manager, ADD-40), my assignment with
  * supervisor and work area, tasks, safety checklist, progress, alerts, end-of-shift handover and
  * the request / report buttons. No finances or other people's records.
  */
@@ -46,7 +48,12 @@ export function TodayPage() {
       {me && myDay ? (
         <ShiftStatus name={me.name} status={myDay.shift_status} />
       ) : null}
-      <ClockCard events={clockEvents} loading={clock.isPending} />
+      {/* ADD-40: self clock-in only when the employee_self_clock flag is on; else the manager clocks me in. */}
+      {myDay?.self_clock ? (
+        <ClockCard events={clockEvents} loading={clock.isPending} />
+      ) : (
+        <WaitingClockCard events={clockEvents} loading={clock.isPending || day.isPending} />
+      )}
       {deployments.isPending ? (
         <Skeleton
           className="h-48 w-full"
@@ -97,6 +104,7 @@ export function TodayPage() {
       ) : (
         <>
           <TasksCard tasks={day.data.tasks} />
+          {day.data.task_plan && day.data.task_plan.length > 0 ? <TaskPlanCard tasks={day.data.task_plan} /> : null}
           {day.data.shift_id ? (
             <StartChecklistCard
               shiftId={day.data.shift_id}

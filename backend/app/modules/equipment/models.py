@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -35,6 +35,8 @@ class Equipment(Base):
     status: Mapped[str] = mapped_column(String(32), default="available")
     # ADD-27: diesel or petrol.
     fuel_type: Mapped[str] = mapped_column(String(16), default="diesel", server_default="diesel")
+    # ADD-50 (CQ-69): a tipper's designed carry capacity when full (t).
+    designed_capacity_t: Mapped[float | None] = mapped_column(Float)
     version: Mapped[int] = mapped_column(Integer, default=1)
 
 

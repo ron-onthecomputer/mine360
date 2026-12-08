@@ -19,6 +19,7 @@ from app.modules.equipment.schemas import (
     CreateOperatingProfileRequest,
     EquipmentOut,
     OperatingProfileOut,
+    SetCarryCapacityRequest,
 )
 from app.modules.identity.models import Section
 from app.modules.notifications.service import notify
@@ -35,6 +36,7 @@ def equipment_view(machine: Equipment) -> EquipmentOut:
         version=machine.version,
         section_id=machine.section_id,
         fuel_type="petrol" if machine.fuel_type == "petrol" else "diesel",
+        designed_capacity_t=machine.designed_capacity_t,
     )
 
 
@@ -122,10 +124,18 @@ async def create_equipment(
     )
     if taken:
         raise Problem("VALIDATION_ERROR", "That code is taken.", [("code", f"{code} is already in the register")])
+    # ADD-50: a tipper's designed carry capacity is recorded when it is registered.
+    if body.category == "tipper" and body.designed_capacity_t is None:
+        raise Problem(
+            "VALIDATION_ERROR",
+            "Enter the tipper's designed capacity.",
+            [("designed_capacity_t", "Enter how many tonnes a full load carries")],
+        )
     machine = Equipment(
         id=new_id(), tenant_id=user.tenant_id, site_id=user.site_id, section_id=section_id, code=code,
         category=body.category, make_model=(body.make_model or "").strip() or None,
         tank_capacity_l=body.tank_capacity_l, status="available", version=1, fuel_type=body.fuel_type,
+        designed_capacity_t=body.designed_capacity_t,
     )  # fmt: skip
     session.add(machine)
     await session.flush()
@@ -134,7 +144,7 @@ async def create_equipment(
         await notify(
             session, tenant_id=user.tenant_id, site_id=user.site_id, kind="equipment_registered", severity="info",
             title=f"{user.name} registered {code}", body=f"{body.category}, {_number(body.tank_capacity_l)} L tank.",
-            link="/equipment/register", recipient_role="project_manager", now=now,
+            link="/equipment/register", recipient_role="site_manager", now=now,
         )  # fmt: skip
     record_audit(
         session, at=now, action="equipment.create", tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name,
@@ -172,7 +182,7 @@ async def create_profile(
             severity="warning",
             now=now,
             link=f"/equipment/{machine.id}",
-            recipient_role="project_manager",
+            recipient_role="site_manager",
             dedupe_key=f"tank_mismatch:{machine.id}:{_number(body.tank_capacity_l)}",
         )
         # The PM's task is kept although the submission is refused (the register stays untouched).
@@ -180,7 +190,7 @@ async def create_profile(
         raise Problem(
             "TANK_MISMATCH",
             f"The machine register says {machine.code} has a {register} L tank. "
-            "The Project Manager must resolve this in the register.",
+            "A Site manager must resolve this in the register.",
             [FieldError(field="tank_capacity_l", message=f"Register says {register} L")],
         )
 
@@ -213,3 +223,27 @@ async def create_profile(
     )  # fmt: skip
     await session.flush()
     return view
+
+
+async def set_carry_capacity(
+    session: AsyncSession, user: AuthUser, equipment_id: str, body: SetCarryCapacityRequest, *, now: datetime,
+    app: str | None,
+) -> EquipmentOut:  # fmt: skip
+    """ADD-50: an existing tipper's designed carry capacity (the register is the Site manager's, INV-04)."""
+    machine = await session.get(Equipment, equipment_id, with_for_update=True)
+    if machine is None or machine.site_id != user.site_id:
+        raise not_found("Machine")
+    if machine.category != "tipper":
+        raise Problem(
+            "VALIDATION_ERROR", "Only tippers have a carry capacity.", [("designed_capacity_t", "Only for tippers")]
+        )
+    before = machine.designed_capacity_t
+    machine.designed_capacity_t = body.designed_capacity_t
+    machine.version += 1
+    record_audit(
+        session, at=now, action="equipment.carry_capacity", tenant_id=user.tenant_id, actor_id=user.id,
+        actor_name=user.name, app=app, target_type="equipment", target_id=machine.id,
+        before={"designed_capacity_t": before}, after={"designed_capacity_t": body.designed_capacity_t},
+    )  # fmt: skip
+    await session.flush()
+    return equipment_view(machine)

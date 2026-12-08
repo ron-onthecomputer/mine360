@@ -138,7 +138,7 @@ export interface DecideFuelRequestVariables extends IdempotentVariables {
 export function useDecideFuelRequestMutation(options?: CommandOptions<FuelRequest, DecideFuelRequestVariables>) {
   return useCommand(
     ({ fuelRequestId, action, body }, idempotencyKey) => decideFuelRequest(fuelRequestId, action, body, { idempotencyKey }),
-    (qc) => invalidate(qc, queryKeys.fuelRequests.all(), queryKeys.dashboard.all(), queryKeys.shiftClose.all()),
+    (qc) => invalidate(qc, queryKeys.fuelRequests.all(), queryKeys.dashboard.all(), queryKeys.shiftClose.all(), queryKeys.executive.all()),
     options,
   );
 }
@@ -190,7 +190,7 @@ export function useDecideShiftRequestMutation(options?: CommandOptions<ShiftRequ
   return useCommand(
     ({ shiftRequestId, body }, idempotencyKey) => decideShiftRequest(shiftRequestId, body, { idempotencyKey }),
     // Approving a request with a value also creates a cash request (ADD-11).
-    (qc) => invalidate(qc, queryKeys.shiftRequests.all(), queryKeys.cash.all(), queryKeys.dashboard.all(), queryKeys.shiftClose.all()),
+    (qc) => invalidate(qc, queryKeys.shiftRequests.all(), queryKeys.cash.all(), queryKeys.budget.all(), queryKeys.dashboard.all(), queryKeys.shiftClose.all()),
     options,
   );
 }

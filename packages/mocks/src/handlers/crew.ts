@@ -106,8 +106,8 @@ export function crewHandlers(r: Router): HttpHandler[] {
       if (closure.handover_to_id) {
         if (closure.handover_to_id !== user.person.id) throw problem("FORBIDDEN", `Only ${closure.handover_to_name} accepts this handover.`);
       } else {
-        if (user.person.role !== "supervisor" && user.person.role !== "project_manager") {
-          throw problem("FORBIDDEN", "A supervisor of the section or the Project Manager accepts this handover.");
+        if (user.person.role !== "site_manager") {
+          throw problem("FORBIDDEN", "A Site manager accepts this handover.");
         }
         assertSection(db, user, input.section_id);
         if (closure.closed_by_name === user.person.name) throw problem("FORBIDDEN", "Someone else accepts your handover.");
@@ -170,7 +170,7 @@ export function crewHandlers(r: Router): HttpHandler[] {
       const db = ctx.db();
       if (!db.shifts.some((s) => s.id === params.id)) throw notFound("Shift");
       const row = db.crewAssignments.find((a) => a.shift_id === params.id && a.employee_id === user.person.id);
-      if (!row) throw problem("SEQUENCE_VIOLATION", "Your supervisor has not given you an assignment yet.");
+      if (!row) throw problem("SEQUENCE_VIOLATION", "Your manager has not given you an assignment yet.");
       row.confirmed_at ??= ctx.clock().toISOString();
       return ok(assignmentView(row));
     }),

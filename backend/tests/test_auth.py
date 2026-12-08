@@ -48,13 +48,13 @@ async def test_login_returns_a_token_and_me_for_every_role(client: AsyncClient, 
 
 
 async def test_login_reports_section_ids(client: AsyncClient, world: World) -> None:
-    response = await client.post(LOGIN, json={"phone_or_email": world.user("supervisor").email, "password": PASSWORD})
+    response = await client.post(LOGIN, json={"phone_or_email": world.user("employee").email, "password": PASSWORD})
 
     assert response.json()["me"]["section_ids"] == [world.north_id]
 
 
 async def test_login_accepts_phone_with_any_spacing_and_email_in_any_case(client: AsyncClient, world: World) -> None:
-    user = world.user("supervisor")
+    user = world.user("farai")
     assert user.phone and user.email
 
     by_phone = await client.post(LOGIN, json={"phone_or_email": user.phone.replace(" ", ""), "password": PASSWORD})
@@ -67,7 +67,7 @@ async def test_login_accepts_phone_with_any_spacing_and_email_in_any_case(client
 async def test_login_sets_an_http_only_refresh_cookie_per_app(client: AsyncClient, world: World) -> None:
     response = await client.post(
         LOGIN,
-        json={"phone_or_email": world.user("pm").email, "password": PASSWORD},
+        json={"phone_or_email": world.user("manager").email, "password": PASSWORD},
         headers={"X-Client-App": "management"},
     )
 
@@ -86,7 +86,7 @@ async def test_wrong_password_unknown_user_and_inactive_user_all_get_the_same_40
     inactive.active = False
     await db_session.flush()
     attempts = [
-        {"phone_or_email": world.user("pm").email, "password": "wrong"},
+        {"phone_or_email": world.user("manager").email, "password": "wrong"},
         {"phone_or_email": "nobody@riverbed.example", "password": PASSWORD},
         {"phone_or_email": inactive.email, "password": PASSWORD},
     ]
@@ -108,7 +108,7 @@ async def test_login_validation_errors_name_the_field(client: AsyncClient) -> No
 
 
 async def test_login_is_rate_limited_per_identifier(client: AsyncClient, world: World, clock: FixedClock) -> None:
-    email = world.user("pm").email
+    email = world.user("manager").email
     for _ in range(10):
         assert (await client.post(LOGIN, json={"phone_or_email": email, "password": "wrong"})).status_code == 401
 
@@ -122,11 +122,9 @@ async def test_login_is_rate_limited_per_identifier(client: AsyncClient, world: 
 
 
 async def test_login_is_audited_with_the_app(client: AsyncClient, world: World, db_session: AsyncSession) -> None:
-    await sign_in(client, world.user("supervisor"), app="supervisor")
+    await sign_in(client, world.user("farai"), app="supervisor")
 
-    entry = (
-        await db_session.execute(select(AuditLog).where(AuditLog.actor_id == world.user("supervisor").id))
-    ).scalar_one()
+    entry = (await db_session.execute(select(AuditLog).where(AuditLog.actor_id == world.user("farai").id))).scalar_one()
     assert entry.action == "auth.login"
     assert entry.app == "supervisor"
 
@@ -150,7 +148,7 @@ async def test_me_needs_a_valid_bearer_token(client: AsyncClient, world: World) 
 
 
 async def test_access_tokens_expire_after_ten_minutes(client: AsyncClient, world: World, clock: FixedClock) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
 
     clock.advance(timedelta(seconds=599))
     assert (await client.get(ME, headers=session.headers)).status_code == 200
@@ -174,7 +172,7 @@ async def test_a_deactivated_user_is_signed_out_at_the_next_request(
 async def test_refresh_returns_a_new_token_and_rotates_the_cookie(
     client: AsyncClient, world: World, clock: FixedClock
 ) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
     clock.advance(timedelta(minutes=11))  # the access token has expired
 
     response = await client.post(REFRESH, headers=_refresh_headers(session))
@@ -186,12 +184,10 @@ async def test_refresh_returns_a_new_token_and_rotates_the_cookie(
     assert (await client.get(ME, headers={"Authorization": f"Bearer {token}"})).status_code == 200
 
 
-async def test_one_link_hosting_shares_one_portal_session(
-    client: AsyncClient, world: World, clock: FixedClock
-) -> None:
+async def test_one_link_hosting_shares_one_portal_session(client: AsyncClient, world: World, clock: FixedClock) -> None:
     """The four apps served from one address all send X-Client-App: portal, so the session
     started on the sign-in page keeps working in whichever app the person is sent to."""
-    session = await sign_in(client, world.user("supervisor"), app="portal")
+    session = await sign_in(client, world.user("farai"), app="portal")
     clock.advance(timedelta(minutes=11))
 
     refreshed = await client.post(REFRESH, headers=_refresh_headers(session, app="portal"))
@@ -205,7 +201,7 @@ async def test_one_link_hosting_shares_one_portal_session(
 async def test_reusing_a_rotated_refresh_token_revokes_the_whole_session(
     client: AsyncClient, world: World, clock: FixedClock, db_session: AsyncSession
 ) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
     first = await client.post(REFRESH, headers=_refresh_headers(session))
     newer = SignedIn("", set_cookie_value(first, "refresh_management") or "", "refresh_management")
 
@@ -218,13 +214,13 @@ async def test_reusing_a_rotated_refresh_token_revokes_the_whole_session(
     live = await db_session.scalar(
         select(func.count())
         .select_from(RefreshToken)
-        .where(RefreshToken.user_id == world.user("pm").id, RefreshToken.revoked_at.is_(None))
+        .where(RefreshToken.user_id == world.user("manager").id, RefreshToken.revoked_at.is_(None))
     )
     assert live == 0
     reasons = set(
         (
             await db_session.execute(
-                select(RefreshToken.revoked_reason).where(RefreshToken.user_id == world.user("pm").id)
+                select(RefreshToken.revoked_reason).where(RefreshToken.user_id == world.user("manager").id)
             )
         )
         .scalars()
@@ -234,7 +230,7 @@ async def test_reusing_a_rotated_refresh_token_revokes_the_whole_session(
 
 
 async def test_two_tabs_refreshing_at_once_both_succeed(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
 
     tab_one = await client.post(REFRESH, headers=_refresh_headers(session))
     tab_two = await client.post(REFRESH, headers=_refresh_headers(session))
@@ -244,8 +240,8 @@ async def test_two_tabs_refreshing_at_once_both_succeed(client: AsyncClient, wor
 
 
 async def test_each_app_has_its_own_refresh_cookie(client: AsyncClient, world: World) -> None:
-    management = await sign_in(client, world.user("pm"), app="management")
-    admin = await sign_in(client, world.user("pm"), app="admin")
+    management = await sign_in(client, world.user("manager"), app="management")
+    admin = await sign_in(client, world.user("manager"), app="admin")
 
     # Signing in to Admin did not end the Management session.
     assert (await client.post(REFRESH, headers=_refresh_headers(management, app="management"))).status_code == 200
@@ -263,14 +259,14 @@ async def test_refresh_without_a_cookie_is_401(client: AsyncClient) -> None:
 
 
 async def test_refresh_tokens_expire(client: AsyncClient, world: World, clock: FixedClock) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
     clock.advance(timedelta(days=14, seconds=1))
 
     assert (await client.post(REFRESH, headers=_refresh_headers(session))).status_code == 401
 
 
 async def test_cookie_endpoints_refuse_foreign_origins(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
 
     foreign = await client.post(REFRESH, headers=_refresh_headers(session, origin="https://evil.example"))
     own = await client.post(REFRESH, headers=_refresh_headers(session, origin="http://localhost:5173"))
@@ -286,7 +282,7 @@ async def test_cookie_endpoints_refuse_foreign_origins(client: AsyncClient, worl
 
 
 async def test_logout_clears_the_cookie_and_ends_the_session(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("supervisor"), app="supervisor")
+    session = await sign_in(client, world.user("farai"), app="supervisor")
 
     response = await client.post(LOGOUT, headers=_refresh_headers(session, app="supervisor"))
 

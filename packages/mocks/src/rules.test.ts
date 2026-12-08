@@ -24,6 +24,7 @@ function releaseBody(overrides: Record<string, unknown> = {}) {
     fuel_check_method: "Dipstick",
     departure_alert_after_min: 15,
     low_fuel_warning_margin_l: 10,
+    work_area_id: "gf_north_pit", // ADD-43: graded this morning
     ...overrides,
   };
 }
@@ -32,7 +33,7 @@ const finished = { status: "measured", quantity: 120, unit: "t", method: "Truck 
 
 // ADD-07 gates support machines too: TT 02's tyre was changed and it passed a new check.
 beforeEach(async () => {
-  const token = await login("supervisor");
+  const token = await login("farai");
   const inspected = await call("POST", "/inspections", {
     token,
     body: { equipment_id: SEED_IDS.tt02, section_id: SEED_IDS.sectionNorth, inspected_at: at("07:00"), items: PRESTART_ITEMS.map((i) => ({ key: i.key, ok: true })) },
@@ -42,7 +43,7 @@ beforeEach(async () => {
 
 describe("BOOKING_CONFLICT (INV-06)", () => {
   it("rejects a machine already in an active deployment, on the exact field", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     // FL 01 and TT 01 are booked by the released afternoon deployment.
     const res = await call("POST", "/deployments", {
       token,
@@ -56,7 +57,7 @@ describe("BOOKING_CONFLICT (INV-06)", () => {
   });
 
   it("books a free machine once, then rejects a second overlapping booking (machine and operator)", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const first = await call("POST", "/deployments", { token, body: releaseBody() });
     expect(first.status).toBe(201);
     const deployment = Deployment.parse(first.body);
@@ -73,7 +74,7 @@ describe("SEQUENCE_VIOLATION (INV-07)", () => {
   const dep = SEED_IDS.releasedDeployment; // FL 01, released 14:30, not departed
 
   it("rejects work start before departure (status and time)", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const early = await call("POST", `/deployments/${dep}/start`, { token, body: { occurred_at: at("15:00") } });
     expect(early.status).toBe(409);
     expect(problemOf(early).code).toBe("SEQUENCE_VIOLATION");
@@ -85,14 +86,14 @@ describe("SEQUENCE_VIOLATION (INV-07)", () => {
   });
 
   it("rejects departure before release", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const res = await call("POST", `/deployments/${dep}/depart`, { token, body: { occurred_at: at("14:00") } });
     expect(res.status).toBe(409);
     expect(problemOf(res).errors?.[0]?.field).toBe("occurred_at");
   });
 
   it("rejects return before finish (status and time)", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     await call("POST", `/deployments/${dep}/depart`, { token, body: { occurred_at: at("15:00") } });
     await call("POST", `/deployments/${dep}/start`, { token, body: { occurred_at: at("15:10") } });
     const notFinished = await call("POST", `/deployments/${dep}/return`, { token, body: { occurred_at: at("17:00") } });
@@ -110,7 +111,7 @@ describe("SEQUENCE_VIOLATION (INV-07)", () => {
   });
 
   it("rejects actions that are invalid for the status", async () => {
-    const token = await login("pm");
+    const token = await login("manager");
     // The example deployment has returned.
     for (const [path, body] of [
       ["depart", { occurred_at: at("15:00") }],
@@ -125,7 +126,7 @@ describe("SEQUENCE_VIOLATION (INV-07)", () => {
   });
 
   it("requires a pause to end before finishing (INV-12 pause, then finish)", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     await call("POST", `/deployments/${dep}/depart`, { token, body: { occurred_at: at("15:00") } });
     await call("POST", `/deployments/${dep}/start`, { token, body: { occurred_at: at("15:10") } });
     const pause = await call<{ id: string }>("POST", `/deployments/${dep}/pauses`, {
@@ -144,7 +145,7 @@ describe("SEQUENCE_VIOLATION (INV-07)", () => {
 
 describe("MEASUREMENT_REQUIRED_OR_REASON (INV-10)", () => {
   it("rejects a finish with neither a measurement nor a reason", async () => {
-    const token = await login("pm");
+    const token = await login("manager");
     const dep = SEED_IDS.southDeployment; // EX 02 is working
     const none = await call("POST", `/deployments/${dep}/finish`, { token, body: { occurred_at: at("16:00") } });
     expect(none.status).toBe(422);
@@ -164,7 +165,7 @@ describe("MEASUREMENT_REQUIRED_OR_REASON (INV-10)", () => {
   });
 
   it("accepts status + reason and keeps the measured figure missing, never 0", async () => {
-    const token = await login("pm");
+    const token = await login("manager");
     const dep = SEED_IDS.southDeployment;
     const res = await call("POST", `/deployments/${dep}/finish`, {
       token,
@@ -193,12 +194,12 @@ describe("TANK_MISMATCH (INV-04)", () => {
   };
 
   it("rejects operating figures whose tank differs from the register, and leaves the register alone", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const res = await call("POST", `/equipment/${SEED_IDS.ex01}/operating-profiles`, { token, body: profile });
     expect(res.status).toBe(422);
     const problem = problemOf(res);
     expect(problem.code).toBe("TANK_MISMATCH");
-    expect(problem.detail).toContain("Project Manager");
+    expect(problem.detail).toContain("Site manager");
     expect(problem.errors?.[0]?.field).toBe("tank_capacity_l");
     const machine = Equipment.parse((await call("GET", `/equipment/${SEED_IDS.ex01}`, { token })).body);
     expect(machine.tank_capacity_l).toBe(300);
@@ -208,31 +209,25 @@ describe("TANK_MISMATCH (INV-04)", () => {
   });
 });
 
-describe("SECTION_FORBIDDEN (supervisor outside their sections)", () => {
-  it("blocks Farai (North pit) from South pit deployments, attendance and releases", async () => {
-    const token = await login("supervisor");
-    const read = await call("GET", `/deployments/${SEED_IDS.southDeployment}`, { token });
-    expect(read.status).toBe(403);
-    expect(problemOf(read).code).toBe("SECTION_FORBIDDEN");
+describe("SECTION_FORBIDDEN (section-scoped roles outside their sections)", () => {
+  it("blocks an employee (North pit) from asking for South pit; Site managers work site-wide (ADD-37)", async () => {
+    const employee = await login("employee");
+    const south = await call("POST", "/shift-requests", {
+      token: employee,
+      body: { section_id: SEED_IDS.sectionSouth, kind: "food", note: "Water" },
+    });
+    expect(south.status).toBe(403);
+    expect(problemOf(south).code).toBe("SECTION_FORBIDDEN");
 
+    const token = await login("farai");
+    expect((await call("GET", `/deployments/${SEED_IDS.southDeployment}`, { token })).status).toBe(200);
     const act = await call("POST", `/deployments/${SEED_IDS.southDeployment}/pauses`, {
       token,
       body: { reason: "Check", engine_running: false, started_at: at("16:00") },
     });
-    expect(problemOf(act).code).toBe("SECTION_FORBIDDEN");
-
-    const attendance = await call("PUT", `/shifts/${shiftIdFor("2026-11-26")}/attendance/usr_tapiwa`, {
-      token,
-      body: { status: "absent", reason: "Not seen" },
-    });
-    expect(problemOf(attendance).code).toBe("SECTION_FORBIDDEN");
-
-    const release = await call("POST", "/deployments", { token, body: releaseBody({ section_id: SEED_IDS.sectionSouth }) });
-    expect(problemOf(release).code).toBe("SECTION_FORBIDDEN");
-
-    // Lists only show their own sections.
+    expect(act.status).not.toBe(403);
     const list = Paginated(Deployment).parse((await call("GET", "/deployments", { token })).body);
-    expect(list.items.every((d) => d.section_id === SEED_IDS.sectionNorth)).toBe(true);
+    expect(list.items.some((d) => d.section_id === SEED_IDS.sectionSouth)).toBe(true);
   });
 });
 
@@ -242,7 +237,7 @@ describe("FORBIDDEN by role (INV-20)", () => {
       ["employee", "POST", "/deployments", releaseBody()],
       ["boss", "POST", `/deployments/${SEED_IDS.releasedDeployment}/cancel`, { reason: "No" }],
       ["cashier", "GET", "/deployments", undefined],
-      ["supervisor", "POST", `/cash-requests/cr_north_water/approve`, {}],
+      ["storekeeper", "POST", `/cash-requests/cr_north_water/approve`, {}],
       ["storekeeper", "GET", "/platform/health", undefined],
     ];
     for (const [alias, method, path, body] of cases) {
@@ -261,7 +256,7 @@ describe("FORBIDDEN by role (INV-20)", () => {
 
 describe("Idempotency replay (INV-09)", () => {
   it("replays the same response for the same key and body, without a second booking", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const key = "release-ex01-once";
     const first = await call("POST", "/deployments", { token, key, body: releaseBody() });
     const again = await call("POST", "/deployments", { token, key, body: releaseBody() });
@@ -274,7 +269,7 @@ describe("Idempotency replay (INV-09)", () => {
   });
 
   it("rejects the same key with a different body", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const key = "release-ex01-twice";
     expect((await call("POST", "/deployments", { token, key, body: releaseBody() })).status).toBe(201);
     const changed = await call("POST", "/deployments", { token, key, body: releaseBody({ fuel_at_release_l: 150 }) });
@@ -283,7 +278,7 @@ describe("Idempotency replay (INV-09)", () => {
   });
 
   it("requires the header on mutating requests, and lets a rejected submission be fixed and resent", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const missing = await call("POST", "/deployments", { token, key: null, body: releaseBody() });
     expect(missing.status).toBe(400);
 
@@ -296,7 +291,7 @@ describe("Idempotency replay (INV-09)", () => {
 
 describe("Cancel only before departure (INV-08)", () => {
   it("needs a reason, frees the bookings, and is refused after departure", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const dep = SEED_IDS.releasedDeployment;
     const noReason = await call("POST", `/deployments/${dep}/cancel`, { token, body: { reason: "  " } });
     expect(problemOf(noReason).code).toBe("VALIDATION_ERROR");
@@ -322,13 +317,13 @@ describe("Correction self-approval is blocked (INV-21)", () => {
   it("refuses the requester, accepts another approver, and never edits the record in place", async () => {
     const cor = SEED_IDS.pendingCorrection; // requested by Farai
     const own = await call("POST", `/corrections/${cor}/decision`, {
-      token: await login("supervisor"),
+      token: await login("farai"),
       body: { decision: "accepted", note: "Mine" },
     });
     expect(own.status).toBe(403);
     expect(problemOf(own).code).toBe("FORBIDDEN");
 
-    const pm = await login("pm");
+    const pm = await login("manager");
     const decided = await call("POST", `/corrections/${cor}/decision`, { token: pm, body: { decision: "accepted", note: "Matches the gate log" } });
     expect(decided.status).toBe(200);
     expect(decided.body).toMatchObject({ decision: "accepted", decided_by_name: "Tatenda Moyo", requested_by_name: "Farai Ncube" });

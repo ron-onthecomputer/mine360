@@ -6,7 +6,7 @@ import { renderApp, signIn } from "../../test/utils";
 describe("Project control", () => {
   it("lets the PM set the shift and section targets; supervisors plan (ADD-15, ADD-17)", async () => {
     renderApp("/project-control");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     expect(screen.queryByRole("form", { name: "Plan a shift" })).not.toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Planned shifts" });
     const todayRow = (await within(table).findByText(/Wash plant feed/)).closest("tr") as HTMLElement;

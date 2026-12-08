@@ -9,6 +9,7 @@ import {
   PenLineIcon,
   PickaxeIcon,
   SatelliteIcon,
+  Tally5Icon,
   ScaleIcon,
   SendIcon,
   SparklesIcon,
@@ -65,6 +66,8 @@ const ESTIMATE: Record<EstimateKind, { label: string; icon: LucideIcon; variant:
   expected: { label: "Expected", icon: CalculatorIcon, variant: "estimate-expected" },
   camera_estimate: { label: "Camera est.", icon: VideoIcon, variant: "estimate-camera" },
   gps_estimate: { label: "GPS est.", icon: SatelliteIcon, variant: "estimate-gps" },
+  // ADD-46: stockpile tonnes from the gate guard's trip counts × the tippers' designed load.
+  count_estimate: { label: "Trip count est.", icon: Tally5Icon, variant: "estimate-gps" },
   forecast: { label: "Forecast · Estimate", icon: TrendingUpIcon, variant: "estimate-forecast" },
   measured: { label: "Measured", icon: ScaleIcon, variant: "estimate-measured" },
 };

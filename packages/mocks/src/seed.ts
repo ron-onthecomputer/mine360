@@ -4,7 +4,11 @@
  * "today" is always today. Names, phones and emails are fictional; password "demo" is mocks only.
  */
 import type {
+  Stockpile,
+  WashPlantRun,
+  BudgetCategory,
   Camera,
+  CashBudgetCheck,
   CashEvent,
   CashRequest,
   ClockEvent,
@@ -23,9 +27,15 @@ import type {
 } from "@mine360/schemas";
 import { PRESTART_ITEMS, START_OF_SHIFT_ITEMS } from "@mine360/schemas";
 import { ROLE_PERMISSIONS } from "./auth";
-import { addDays, addMinutes, addSeconds, harareDate, harareTime, type Clock } from "./clock";
+import { addDays, addMinutes, addSeconds, harareDate, harareTime, periodLabel, type Clock } from "./clock";
 import type {
   AttendanceRow,
+  MockBudgetLine,
+  MockBudgetPlan,
+  MockDailyPlan,
+  MockOreGrading,
+  MockTaskPlan,
+  MockTripCount,
   MockDb,
   MockDeploymentEvent,
   MockEquipment,
@@ -54,6 +64,8 @@ export const SEED_IDS = {
   tt02: "eq_tt02",
   ex02: "eq_ex02",
   tt03: "eq_tt03",
+  wp01: "eq_wp01",
+  gen01: "eq_gen01",
   ex01Profile: "op_ex01_v1",
   /** The client's completed example deployment (EX 01, returned). */
   exampleDeployment: "dep_ex01",
@@ -129,6 +141,7 @@ function lcg(seed: number) {
 }
 
 const usd = (amount: string): Money => ({ amount, currency: "USD" });
+const CATEGORY_NAMES: Record<BudgetCategory, string> = { fuel: "Fuel", food: "Food", parts: "Parts", ppe: "PPE", transport: "Transport", other: "Other" };
 
 function receiptImage(label: string): string {
   const svg =
@@ -166,14 +179,18 @@ export function createSeed(clock: Clock): MockDb {
   const people: Person[] = [
     // Demo users: one per role.
     { id: ids.boss, name: "Simba Mutasa", role: "boss", section_ids: allSections, job: "Owner", login: login("boss", 1) },
-    { id: ids.pm, name: "Tatenda Moyo", role: "project_manager", section_ids: allSections, job: "Project Manager", login: login("pm", 2) },
-    { id: ids.supervisor, name: "Farai Ncube", role: "supervisor", section_ids: [ids.sectionNorth], job: "Section Supervisor", login: login("supervisor", 3) },
+    // ADD-37: one Site manager role replaces the Project Manager and the section supervisor. Farai is
+    // a second Site manager, so a request one makes can be decided by the other (INV-21).
+    { id: ids.pm, name: "Tatenda Moyo", role: "site_manager", section_ids: allSections, job: "Site manager", login: login("manager", 2) },
+    { id: ids.supervisor, name: "Farai Ncube", role: "site_manager", section_ids: allSections, job: "Site manager", login: login("farai", 3) },
     { id: ids.employee, name: "Tinashe Dube", role: "employee", section_ids: [ids.sectionNorth], job: "Excavator operator", login: login("employee", 4) },
     { id: ids.storekeeper, name: "Chipo Sibanda", role: "storekeeper", section_ids: allSections, job: "Storekeeper", login: login("storekeeper", 5) },
     { id: ids.cashier, name: "Nyasha Gumbo", role: "cashier", section_ids: allSections, job: "Cashier", login: login("cashier", 6) },
     { id: ids.admin, name: "Tendai Mhlanga", role: "platform_admin", section_ids: [], job: "Mine360 platform team", login: login("admin", 7) },
+    // ADD-49: the gate guard counts tipper trips per stockpile.
+    { id: "usr_kudzai", name: "Kudzai Nhamo", role: "guard", section_ids: allSections, job: "Gate guard", login: login("guard", 8) },
     // Other staff (no sign-in).
-    { id: ids.supervisorSouth, name: "Blessing Zulu", role: "supervisor", section_ids: [ids.sectionSouth], job: "Section Supervisor" },
+    { id: ids.supervisorSouth, name: "Blessing Zulu", role: "site_manager", section_ids: allSections, job: "Site manager" },
     { id: "usr_tafadzwa", name: "Tafadzwa Chirwa", role: "employee", section_ids: [ids.sectionNorth], job: "Loader operator" },
     { id: "usr_kuda", name: "Kudakwashe Marufu", role: "employee", section_ids: [ids.sectionNorth], job: "Tipper driver" },
     { id: "usr_rumbi", name: "Rumbidzai Nyathi", role: "employee", section_ids: [ids.sectionNorth], job: "Tipper driver" },
@@ -187,10 +204,13 @@ export function createSeed(clock: Clock): MockDb {
   const equipment: MockEquipment[] = [
     { id: ids.ex01, code: "EX 01", category: "excavator", make_model: "CAT 320", tank_capacity_l: 300, status: "available", version: 3, section_id: ids.sectionNorth },
     { id: ids.fl01, code: "FL 01", category: "loader", make_model: "CAT 950", tank_capacity_l: 250, status: "deployed", version: 2, section_id: ids.sectionNorth },
-    { id: ids.tt01, code: "TT 01", category: "tipper", make_model: "Sinotruk Howo 371", tank_capacity_l: 400, status: "deployed", version: 2, section_id: ids.sectionNorth },
-    { id: ids.tt02, code: "TT 02", category: "tipper", make_model: "Sinotruk Howo 371", tank_capacity_l: 400, status: "available", version: 2, section_id: ids.sectionNorth },
+    { id: ids.tt01, code: "TT 01", category: "tipper", make_model: "Sinotruk Howo 371", tank_capacity_l: 400, status: "deployed", version: 2, section_id: ids.sectionNorth, designed_capacity_t: 20 },
+    { id: ids.tt02, code: "TT 02", category: "tipper", make_model: "Sinotruk Howo 371", tank_capacity_l: 400, status: "available", version: 2, section_id: ids.sectionNorth, designed_capacity_t: 20 },
     { id: ids.ex02, code: "EX 02", category: "excavator", make_model: "Komatsu PC200", tank_capacity_l: 300, status: "deployed", version: 1, section_id: ids.sectionSouth },
-    { id: ids.tt03, code: "TT 03", category: "tipper", make_model: "FAW J6", tank_capacity_l: 350, status: "deployed", version: 1, section_id: ids.sectionSouth },
+    { id: ids.tt03, code: "TT 03", category: "tipper", make_model: "FAW J6", tank_capacity_l: 350, status: "deployed", version: 1, section_id: ids.sectionSouth, designed_capacity_t: 15 },
+    // ADD-51: the wash plant and the camp generator use fuel too, so they are in the fuel plan.
+    { id: ids.wp01, code: "WP 01", category: "wash_plant", make_model: "Trommel wash plant 50 t/h", tank_capacity_l: 400, status: "available", version: 1, section_id: ids.sectionNorth },
+    { id: ids.gen01, code: "GEN 01", category: "generator", make_model: "Perkins 60 kVA", tank_capacity_l: 200, status: "available", version: 1, section_id: ids.sectionNorth },
   ];
 
   const profileFrom = addDays(today, -25);
@@ -415,17 +435,21 @@ export function createSeed(clock: Clock): MockDb {
   });
   const clock_ = (id: string, employeeId: string, at: string, pos: { lat: number; lon: number }, accuracy: number, inside = true): ClockEvent => ({
     id, employee_id: employeeId, kind: "in", occurred_at: at, recorded_at: addSeconds(at, 3), ...pos,
-    accuracy_m: accuracy, inside_site: inside, method: "app",
+    accuracy_m: accuracy, inside_site: inside, method: "app", recorded_by_name: null,
+  });
+  // ADD-40: from today the Site manager clocks the crew in (no location; Manual · by Farai Ncube).
+  const byManager = (id: string, employeeId: string, at: string, by = "Farai Ncube", recordedAfterS = 40): ClockEvent => ({
+    id, employee_id: employeeId, kind: "in", occurred_at: at, recorded_at: addSeconds(at, recordedAfterS),
+    lat: null, lon: null, accuracy_m: null, inside_site: null, method: "supervisor", recorded_by_name: by,
   });
   const clockEvents: ClockEvent[] = [
-    clock_("clk_tinashe", ids.employee, t("06:40"), near(40, -25), 8),
-    clock_("clk_tafadzwa", "usr_tafadzwa", t("06:45"), near(-30, 12), 11),
-    clock_("clk_kuda", "usr_kuda", t("06:42"), near(15, 50), 9),
-    clock_("clk_rumbi", "usr_rumbi", t("06:48"), near(-55, -10), 14),
-    clock_("clk_precious", "usr_precious", t("07:35"), near(20, 20), 12),
-    clock_("clk_tapiwa", "usr_tapiwa", t("06:30"), near(-20, -60), 10),
-    // Outside the boundary: still recorded, the supervisor sees the warning.
-    { ...clock_("clk_nomsa", "usr_nomsa", t("06:33"), { lat: -17.162, lon: 31.004 }, 35, false) },
+    byManager("clk_tinashe", ids.employee, t("06:40")),
+    byManager("clk_tafadzwa", "usr_tafadzwa", t("06:45")),
+    byManager("clk_kuda", "usr_kuda", t("06:42")),
+    byManager("clk_precious", "usr_precious", t("07:35"), "Farai Ncube", 240),
+    byManager("clk_tapiwa", "usr_tapiwa", t("06:30"), "Blessing Zulu"),
+    byManager("clk_nomsa", "usr_nomsa", t("06:33"), "Blessing Zulu"),
+    // Yesterday, before ADD-40: Tinashe clocked himself in and out on his phone.
     { ...clock_("clk_tinashe_y", ids.employee, y("06:38"), near(35, -20), 9) },
     { ...clock_("clk_tinashe_y_out", ids.employee, y("15:10"), near(30, -22), 10), kind: "out" },
   ];
@@ -437,7 +461,7 @@ export function createSeed(clock: Clock): MockDb {
     att(ids.employee, "present", "Farai Ncube", t("06:50")),
     att("usr_tafadzwa", "present", "Farai Ncube", t("06:50")),
     att("usr_kuda", "present", "Farai Ncube", t("06:51")),
-    // Rumbidzai Nyathi clocked in but is not marked yet: the supervisor still has to mark her.
+    // Rumbidzai Nyathi is not clocked in or marked yet: the Site manager still has to clock her in.
     att("usr_takudzwa", "present", "Farai Ncube", t("06:52")),
     att("usr_precious", "late", "Farai Ncube", t("07:40"), "Kombi broke down at the Mazowe bridge"),
     att("usr_munya", "absent", "Farai Ncube", t("06:55"), "Sick — clinic note to follow"),
@@ -504,6 +528,87 @@ export function createSeed(clock: Clock): MockDb {
   const receipt = (id: string, amount: string, status: Receipt["status"], verifiedBy: string | null): Receipt => ({
     id, amount: usd(amount), file_url: receiptImage(`$${amount} — ${id}`), status, verified_by_name: verifiedBy,
   });
+  /* ------------------------- production plan (addons-4.md Phase 4) ------------------------- */
+
+  // ADD-43: the geologist graded both pits this morning; Tatenda entered it.
+  const grading = (id: string, area: string, name: string, sand: number, grade: number, label: "high" | "low", at: string): MockOreGrading => ({
+    id, date: today, work_area: { id: area, name }, sand_pct: sand, rock_pct: 100 - sand, grade_g_per_t: grade, label,
+    geologist_name: "Dr Rudo Chari", note: null, entered_by_name: "Tatenda Moyo", entered_at: at,
+  });
+  const oreGradings: MockOreGrading[] = [
+    grading("og_north", "gf_north_pit", "North pit (block B)", 62, 0.08, "high", t("06:10")),
+    grading("og_south", "gf_south_pit", "South pit", 38, 0.04, "low", t("06:12")),
+  ];
+  // ADD-44, ADD-51: the day's plan, made the evening before. 440 L for 900 t = about 2 t/L.
+  const fuelLine = (equipment_id: string, fuel_l: number, oil_l: number, grease_kg: number) => ({ equipment_id, fuel_l, oil_l, grease_kg });
+  const dailyPlans: MockDailyPlan[] = [
+    {
+      date: today, note: "North pit high grade first; South pit stripping", set_by_name: "Tatenda Moyo", set_at: y("17:30"),
+      fuel_lines: [
+        fuelLine(ids.ex01, 110, 2, 1.5), fuelLine(ids.ex02, 110, 2, 1.5), fuelLine(ids.fl01, 50, 1, 1),
+        fuelLine(ids.tt01, 30, 0.5, 0.5), fuelLine(ids.tt02, 30, 0.5, 0.5), fuelLine(ids.tt03, 30, 0.5, 0.5),
+        fuelLine(ids.wp01, 60, 1, 2), fuelLine(ids.gen01, 20, 0.5, 0),
+      ],
+      area_lines: [{ work_area_id: "gf_north_pit", planned_t: 600 }, { work_area_id: "gf_south_pit", planned_t: 300 }],
+    },
+  ];
+  // ADD-48: EX 01's tasks for the day.
+  const taskPlans: Record<string, MockTaskPlan> = {
+    [ids.exampleDeployment]: {
+      set_by_name: "Farai Ncube", set_at: t("07:05"),
+      tasks: [
+        { id: "tk_ex01_1", kind: "scraping", other_text: null, from_at: t("08:15"), to_at: t("09:00") },
+        { id: "tk_ex01_2", kind: "loading_tippers", other_text: null, from_at: t("09:00"), to_at: t("12:30") },
+        { id: "tk_ex01_3", kind: "stockpiling", other_text: null, from_at: t("12:30"), to_at: t("13:15") },
+      ],
+    },
+  };
+
+  /* ------------------------------ weekly budget (ADD-38, ADD-39) ------------------------------ */
+
+  // The week around the seed day, planned by Tatenda; the Boss approved fuel, food and parts,
+  // has PPE still to decide and turned transport down.
+  const weekStart = addDays(today, -3);
+  const weekEnd = addDays(today, 3);
+  const week = periodLabel(weekStart, weekEnd);
+  const planned = harareTime(weekStart, "07:30");
+  const decided = harareTime(weekStart, "09:00");
+  const line = (id: string, category: BudgetCategory, amount: string, state: MockBudgetLine["state"], note: string | null = null): MockBudgetLine => ({
+    id, category, amount: usd(amount), state, proposed_by_name: "Tatenda Moyo", proposed_by_id: ids.pm, proposed_at: planned,
+    decided_by_name: state === "pending" ? null : "Simba Mutasa", decided_at: state === "pending" ? null : decided, decision_note: note,
+  });
+  const budgetPlans: MockBudgetPlan[] = [
+    {
+      id: "bp_week", starts_on: weekStart, ends_on: weekEnd, currency: "USD", note: "Agreed at the start-of-week meeting",
+      created_by_name: "Tatenda Moyo", created_by_id: ids.pm, created_at: planned,
+      lines: [
+        line("bl_fuel", "fuel", "2000.00", "approved"),
+        line("bl_food", "food", "300.00", "approved"),
+        line("bl_parts", "parts", "400.00", "approved"),
+        line("bl_ppe", "ppe", "150.00", "pending"),
+        line("bl_transport", "transport", "100.00", "rejected", "Use the site truck for collections"),
+      ],
+    },
+  ];
+  const budgetLimits: Partial<Record<BudgetCategory, { line: string; amount: string }>> = {
+    fuel: { line: "bl_fuel", amount: "2000.00" }, food: { line: "bl_food", amount: "300.00" }, parts: { line: "bl_parts", amount: "400.00" },
+  };
+  /** The budget check made when a seeded request was made (spent = approved before it). */
+  const check = (category: BudgetCategory, amount: string, spentBefore: string): CashBudgetCheck => {
+    const limit = budgetLimits[category];
+    if (!limit) {
+      return { category, plan_id: "bp_week", line_id: null, starts_on: weekStart, ends_on: weekEnd, budget: null, spent: usd("0.00"), remaining: null, within: false, overrun: usd(amount) };
+    }
+    const remaining = Number(limit.amount) - Number(spentBefore);
+    const within = Number(amount) <= remaining;
+    return {
+      category, plan_id: "bp_week", line_id: limit.line, starts_on: weekStart, ends_on: weekEnd, budget: usd(limit.amount), spent: usd(spentBefore),
+      remaining: usd(remaining.toFixed(2)), within, overrun: within ? null : usd((Number(amount) - Math.max(remaining, 0)).toFixed(2)),
+    };
+  };
+  const system = (id: string, category: BudgetCategory, at: string, amount: Money) =>
+    cashEvent(id, "approved", "System", addSeconds(at, 1), amount, `Within budget (${CATEGORY_NAMES[category]}, ${week})`);
+
   const cashRequests: CashRequest[] = [
     {
       // The client's example: $200 requested/approved/released, $180 receipt verified, $20 returned.
@@ -512,13 +617,14 @@ export function createSeed(clock: Clock): MockDb {
       released: usd("200.00"), verified: usd("180.00"), returned: usd("20.00"), unexplained: usd("0.00"),
       events: [
         cashEvent("ce_1", "requested", "Farai Ncube", t("06:30"), usd("200.00")),
-        cashEvent("ce_2", "approved", "Tatenda Moyo", t("06:50"), usd("200.00")),
+        system("ce_2", "parts", t("06:30"), usd("200.00")),
         cashEvent("ce_3", "released", "Nyasha Gumbo", t("07:05"), usd("200.00")),
         cashEvent("ce_4", "receipt_submitted", "Farai Ncube", t("08:40"), usd("180.00"), "Bindura Hydraulics invoice 5531"),
         cashEvent("ce_5", "receipt_verified", "Nyasha Gumbo", t("09:10"), usd("180.00")),
         cashEvent("ce_6", "balance_returned", "Nyasha Gumbo", t("09:20"), usd("20.00"), "Change returned in cash"),
       ],
       receipts: [receipt("rc_ex01_hose", "180.00", "verified", "Nyasha Gumbo")],
+      category: "parts", budget_check: check("parts", "200.00", "190.00"),
     },
     {
       id: "cr_south_welding", section_id: ids.sectionSouth, requested_by_name: "Blessing Zulu",
@@ -526,12 +632,13 @@ export function createSeed(clock: Clock): MockDb {
       released: usd("150.00"), verified: usd("90.00"), returned: usd("0.00"), unexplained: usd("60.00"),
       events: [
         cashEvent("ce_7", "requested", "Blessing Zulu", y("07:10"), usd("150.00")),
-        cashEvent("ce_8", "approved", "Tatenda Moyo", y("07:30"), usd("150.00")),
+        system("ce_8", "parts", y("07:10"), usd("150.00")),
         cashEvent("ce_9", "released", "Nyasha Gumbo", y("08:00"), usd("150.00")),
         cashEvent("ce_10", "receipt_submitted", "Blessing Zulu", y("13:00"), usd("90.00")),
         cashEvent("ce_11", "receipt_verified", "Nyasha Gumbo", y("16:00"), usd("90.00")),
       ],
       receipts: [receipt("rc_south_rods", "90.00", "verified", "Nyasha Gumbo")],
+      category: "parts", budget_check: check("parts", "150.00", "0.00"),
     },
     {
       id: "cr_north_water", section_id: ids.sectionNorth, requested_by_name: "Farai Ncube",
@@ -539,6 +646,8 @@ export function createSeed(clock: Clock): MockDb {
       released: usd("0.00"), verified: usd("0.00"), returned: usd("0.00"), unexplained: usd("0.00"),
       events: [cashEvent("ce_12", "requested", "Farai Ncube", t("10:00"), usd("45.00"))],
       receipts: [],
+      // No "Other" line in the week's plan: it waits for the Boss.
+      category: "other", budget_check: check("other", "45.00", "0.00"),
     },
     {
       id: "cr_north_busfare", section_id: ids.sectionNorth, requested_by_name: "Tinashe Dube",
@@ -546,9 +655,11 @@ export function createSeed(clock: Clock): MockDb {
       released: usd("0.00"), verified: usd("0.00"), returned: usd("0.00"), unexplained: usd("0.00"),
       events: [
         cashEvent("ce_13", "requested", "Tinashe Dube", t("09:40"), usd("25.00")),
-        cashEvent("ce_14", "approved", "Tatenda Moyo", t("10:15"), usd("25.00")),
+        cashEvent("ce_14", "approved", "Simba Mutasa", t("10:15"), usd("25.00"), "Approved outside the budget"),
       ],
       receipts: [],
+      // Transport was turned down in the plan, so the Boss approved it himself.
+      category: "transport", budget_check: check("transport", "25.00", "0.00"),
     },
     {
       // Released to the demo employee yesterday: he still has to hand in the receipt (Receipts page).
@@ -557,10 +668,11 @@ export function createSeed(clock: Clock): MockDb {
       released: usd("40.00"), verified: usd("0.00"), returned: usd("0.00"), unexplained: usd("40.00"),
       events: [
         cashEvent("ce_g1", "requested", "Tinashe Dube", y("14:10"), usd("40.00")),
-        cashEvent("ce_g2", "approved", "Tatenda Moyo", y("14:40"), usd("40.00")),
+        system("ce_g2", "parts", y("14:10"), usd("40.00")),
         cashEvent("ce_g3", "released", "Nyasha Gumbo", y("15:05"), usd("40.00")),
       ],
       receipts: [],
+      category: "parts", budget_check: check("parts", "40.00", "150.00"),
     },
     {
       id: "cr_south_airtime", section_id: ids.sectionSouth, requested_by_name: "Blessing Zulu",
@@ -568,9 +680,19 @@ export function createSeed(clock: Clock): MockDb {
       released: usd("0.00"), verified: usd("0.00"), returned: usd("0.00"), unexplained: usd("0.00"),
       events: [
         cashEvent("ce_15", "requested", "Blessing Zulu", y("09:00"), usd("30.00")),
-        cashEvent("ce_16", "rejected", "Tatenda Moyo", y("09:30"), null, "Use the site phone allowance"),
+        cashEvent("ce_16", "rejected", "Simba Mutasa", y("09:30"), null, "Use the site phone allowance"),
       ],
       receipts: [],
+      category: "other", budget_check: check("other", "30.00", "0.00"),
+    },
+    {
+      // The client's example: fuel cash over the week's $2,000 fuel budget waits for the Boss.
+      id: "cr_north_diesel", section_id: ids.sectionNorth, requested_by_name: "Tatenda Moyo",
+      purpose: "Diesel from the Bindura depot (store tank low)", amount: usd("2500.00"), state: "requested",
+      released: usd("0.00"), verified: usd("0.00"), returned: usd("0.00"), unexplained: usd("0.00"),
+      events: [cashEvent("ce_d1", "requested", "Tatenda Moyo", t("11:00"), usd("2500.00"))],
+      receipts: [],
+      category: "fuel", budget_check: check("fuel", "2500.00", "0.00"),
     },
   ];
   const cashRequesters: Record<string, string> = {
@@ -580,29 +702,59 @@ export function createSeed(clock: Clock): MockDb {
     cr_north_busfare: ids.employee,
     cr_north_grease: ids.employee,
     cr_south_airtime: ids.supervisorSouth,
+    cr_north_diesel: ids.pm,
   };
 
   /* ----------------------------------- production ----------------------------------------- */
 
+  const HG1 = { id: "pile_hg1", name: "HG-1 North high grade" };
   const mr = (
     id: string, stage: MaterialRecord["stage"], quantity: number, unit: MaterialRecord["unit"], method: string,
     at: string, by: string, period: string, linked: string | null, from: string | null, to: string | null,
+    run: string | null = null,
   ): MaterialRecord => ({
     id, stage, quantity, unit, method, from_section: from, to_section: to, linked_from_id: linked,
     confirmed_by_name: by, occurred_at: at, reporting_period: period,
+    // ADD-45: stockpiled onto HG-1, fed to the wash plant from HG-1.
+    pile: stage === "stockpiled" || stage === "plant_fed" ? HG1 : null, wash_run_id: run,
   });
   // INV-16: each stage is its own record; the camera never counts gold.
   const materialRecords: MaterialRecord[] = [
     mr("mr_y_exc", "excavated", 480, "t", "Weighbridge tickets", y("13:30"), "Farai Ncube", yesterday, null, "North pit", null),
-    mr("mr_y_del", "delivered", 470, "t", "Weighbridge tickets", y("14:00"), "Farai Ncube", yesterday, "mr_y_exc", "North pit", "Wash plant"),
-    mr("mr_y_fed", "plant_fed", 470, "t", "Plant feed log", y("15:30"), "Tatenda Moyo", yesterday, "mr_y_del", null, "Wash plant"),
+    mr("mr_y_del", "stockpiled", 470, "t", "Weighbridge tickets", y("14:00"), "Farai Ncube", yesterday, "mr_y_exc", "North pit", "HG-1"),
+    mr("mr_y_fed", "plant_fed", 470, "t", "Plant feed log", y("15:30"), "Tatenda Moyo", yesterday, "mr_y_del", null, "Wash plant", "wr_y"),
     mr("mr_y_proc", "processed", 455, "t", "Plant throughput meter", y("17:30"), "Tatenda Moyo", yesterday, "mr_y_fed", null, "Wash plant"),
-    mr("mr_y_gold", "gold_recovered", 31, "g", "Smelt house scale (sealed)", y("18:30"), "Tatenda Moyo", yesterday, "mr_y_proc", null, null),
+    mr("mr_y_gold", "gold_recovered", 31, "g", "Smelt house scale (sealed)", y("18:30"), "Tatenda Moyo", yesterday, "mr_y_proc", null, null, "wr_y"),
     mr("mr_exc", "excavated", 520, "t", "Weighbridge tickets (TT 01, TT 02)", t("13:20"), "Farai Ncube", today, null, "North pit", null),
-    mr("mr_del", "delivered", 520, "t", "Weighbridge tickets (TT 01, TT 02)", t("13:40"), "Farai Ncube", today, "mr_exc", "North pit", "Wash plant"),
-    mr("mr_fed", "plant_fed", 520, "t", "Plant feed log", t("15:00"), "Tatenda Moyo", today, "mr_del", null, "Wash plant"),
+    mr("mr_del", "stockpiled", 520, "t", "Weighbridge tickets (TT 01, TT 02)", t("13:40"), "Farai Ncube", today, "mr_exc", "North pit", "HG-1"),
+    mr("mr_fed", "plant_fed", 520, "t", "Plant feed log", t("15:00"), "Tatenda Moyo", today, "mr_del", null, "Wash plant", "wr_today"),
     mr("mr_proc", "processed", 500, "t", "Plant throughput meter", t("17:00"), "Tatenda Moyo", today, "mr_fed", null, "Wash plant"),
-    mr("mr_gold", "gold_recovered", 36, "g", "Smelt house scale (sealed)", t("18:00"), "Tatenda Moyo", today, "mr_proc", null, null),
+    mr("mr_gold", "gold_recovered", 36, "g", "Smelt house scale (sealed)", t("18:00"), "Tatenda Moyo", today, "mr_proc", null, null, "wr_today"),
+  ];
+
+  /* --------------------------- stockpiles and the gate (Phase 5) ---------------------------- */
+
+  const pileCreated = harareTime(addDays(today, -10), "08:00");
+  const stockpiles: Stockpile[] = [
+    { ...HG1, grade: "high", active: true, created_by_name: "Tatenda Moyo", created_at: pileCreated },
+    { id: "pile_lg1", name: "LG-1 South low grade", grade: "low", active: true, created_by_name: "Tatenda Moyo", created_at: pileCreated },
+  ];
+  // ADD-49: Kudzai's taps at the gate. HG-1 gets 26 trips today (one mistaken tap undone), LG-1 10.
+  const tripCounts: MockTripCount[] = [];
+  const tap = (n: string, pile: string, at: string, kind: "trip" | "undo" = "trip", reverses: string | null = null) =>
+    tripCounts.push({
+      id: `trip_${n}`, client_id: `seed-${n}`, pile_id: pile, kind, reverses_id: reverses, tapped_at: at,
+      recorded_at: addSeconds(at, 2), counted_by_name: "Kudzai Nhamo", counted_by_id: "usr_kudzai",
+    });
+  for (let i = 0; i < 26; i += 1) tap(`hg_${i}`, "pile_hg1", addMinutes(t("08:20"), i * 11));
+  tap("hg_mistake", "pile_hg1", addSeconds(addMinutes(t("08:20"), 22), 40));
+  tap("hg_mistake_undo", "pile_hg1", addSeconds(addMinutes(t("08:20"), 23), 5), "undo", "trip_hg_mistake");
+  for (let i = 0; i < 10; i += 1) tap(`lg_${i}`, "pile_lg1", addMinutes(t("09:00"), i * 18));
+  for (let i = 0; i < 24; i += 1) tap(`y_hg_${i}`, "pile_hg1", addMinutes(y("08:30"), i * 12));
+  // ADD-47: the wash plant's days.
+  const washPlantRuns: WashPlantRun[] = [
+    { id: "wr_y", date: yesterday, source_pile: { ...HG1, grade: "high" }, tonnes_fed: 470, hours_run: 8.5, gold_g: 31, missing_reason: null, note: null, recorded_by_name: "Tatenda Moyo", recorded_at: y("18:35") },
+    { id: "wr_today", date: today, source_pile: { ...HG1, grade: "high" }, tonnes_fed: 520, hours_run: 9.5, gold_g: 36, missing_reason: null, note: "Trommel screen changed at 11:00", recorded_by_name: "Tatenda Moyo", recorded_at: t("18:05") },
   ];
 
   /* ---------------------------------- corrections ----------------------------------------- */
@@ -614,7 +766,7 @@ export function createSeed(clock: Clock): MockDb {
       requested_by_name: "Farai Ncube", requested_at: t("13:30"), decision: "pending", decided_by_name: null, decision_note: null,
     },
     {
-      id: "cor_y_delivered", target_type: "material_record", target_id: "mr_y_del", target_label: "Delivered · 470 t", field: "quantity",
+      id: "cor_y_delivered", target_type: "material_record", target_id: "mr_y_del", target_label: "Stockpiled · 470 t", field: "quantity",
       old_value: 470, new_value: 475, reason: "Second weighbridge ticket WB-1182 was missed.",
       requested_by_name: "Farai Ncube", requested_at: y("16:00"), decision: "accepted", decided_by_name: "Tatenda Moyo",
       decision_note: "Matches weighbridge ticket WB-1182.",
@@ -647,7 +799,7 @@ export function createSeed(clock: Clock): MockDb {
     nt(3, "unexplained_cash", "critical", "$60 unexplained (South pit)", "Welding rods request: $150 released, $90 verified, nothing returned.", t("08:00"), "/cash/cr_south_welding"),
     nt(4, "correction_pending", "info", "Correction waiting for a decision", "Farai Ncube asks to change EX 01 work start from 08:15 to 08:05.", t("13:31"), "/corrections/cor_ex01_start"),
     nt(5, "departure_gap", "info", "EX 01 left 18 min after release", "Released 07:00, camera departure 07:18.", t("07:19"), "/deployments/dep_ex01", true),
-    nt(6, "attendance_mismatch", "warning", "Clock-in outside the site", "Nomsa Ndlovu clocked in 6.5 km from base camp (accuracy 35 m).", t("06:34"), "/people/attendance"),
+    nt(6, "attendance_mismatch", "warning", "Not clocked in yet", "Rumbidzai Nyathi is not clocked in or marked: the shift started at 06:00.", t("06:20"), "/shift/attendance"),
     nt(7, "attendance_mismatch", "info", "Present without clock-in", "Takudzwa Banda is marked present but has no clock-in.", t("06:53"), "/people/attendance"),
     nt(8, "camera_offline", "warning", "Stockpile exit camera offline", "Last frame yesterday 17:42.", y("17:50"), "/cameras/cam_stockpile"),
     nt(9, "tracker_offline", "warning", "TT 03 tracker not reporting", "Last GPS fix 40 minutes ago.", t("12:10"), "/map"),
@@ -655,7 +807,7 @@ export function createSeed(clock: Clock): MockDb {
     nt(11, "cash_release_needed", "info", "Approved cash to release: $25", "Tinashe Dube: bus fare to collect a filter.", t("10:15"), "/cash/cr_north_busfare"),
     nt(12, "measurement_recorded", "info", "EX 01 measured 520 t", "Weighbridge tickets (TT 01, TT 02). Expected 576 t, camera estimate 552 t.", t("13:16"), "/deployments/dep_ex01", true),
     nt(13, "deployment_returned", "info", "EX 01 back at base", "Camera return 14:05.", t("14:06"), "/deployments/dep_ex01", true),
-    nt(14, "production_recorded", "info", "Gold recovered: 36 g", "From 500 t processed today.", t("18:01"), "/production"),
+    nt(14, "production_recorded", "info", "Gold recovered: 36 g", "From 500 t processed today.", t("18:01"), "/production/funnel"),
     nt(15, "geofence_breach", "critical", "TT 03 entered the riverbank buffer", "No-go zone, 10:42–10:44 (GPS).", t("10:44"), "/map"),
     nt(16, "late_departure", "warning", "EX 02 departure confirmed by GPS only", "Base gate camera saw an unidentified vehicle at 07:06; needs review.", t("07:08"), "/cameras/review", true),
     nt(17, "slow_work", "info", "EX 01 cycles slower than normal (estimate)", "Median 84 s against a normal 60 s between 11:00 and 11:30. From the simulated camera feed.", t("11:31"), "/deployments/dep_ex01", true),
@@ -680,7 +832,7 @@ export function createSeed(clock: Clock): MockDb {
         // Hardware trackers are on the roadmap: machine positions come from the route simulator.
         simulated: true,
       })),
-      { id: "phn_farai", kind: "phone", name: "Farai Ncube (supervisor phone)", last_seen_at: addMinutes(nowIso, -2), status: "ok", simulated: false },
+      { id: "phn_farai", kind: "phone", name: "Farai Ncube (manager phone)", last_seen_at: addMinutes(nowIso, -2), status: "ok", simulated: false },
       { id: "phn_tinashe", kind: "phone", name: "Tinashe Dube (employee phone)", last_seen_at: addMinutes(nowIso, -9), status: "ok", simulated: false },
       ...cameras.map((c) => ({ id: c.id, kind: "camera", name: c.name, last_seen_at: c.last_frame_at ?? null, status: c.health, simulated: c.simulated })),
     ],
@@ -700,8 +852,8 @@ export function createSeed(clock: Clock): MockDb {
   ];
   const otherTenantUsers = [
     { id: "usr_kad_owner", name: "Rutendo Chikore", role: "boss" as const, tenant_id: "ten_kadoma", last_sign_in_at: y("16:20") },
-    { id: "usr_kad_pm", name: "Garikai Sithole", role: "project_manager" as const, tenant_id: "ten_kadoma", last_sign_in_at: t("06:55") },
-    { id: "usr_kad_sup", name: "Ropafadzo Moyo", role: "supervisor" as const, tenant_id: "ten_kadoma", last_sign_in_at: null },
+    { id: "usr_kad_pm", name: "Garikai Sithole", role: "site_manager" as const, tenant_id: "ten_kadoma", last_sign_in_at: t("06:55") },
+    { id: "usr_kad_sup", name: "Ropafadzo Moyo", role: "site_manager" as const, tenant_id: "ten_kadoma", last_sign_in_at: null },
   ];
   const lastSignIn: Record<string, string> = {
     [ids.boss]: t("07:30"), [ids.pm]: t("06:10"), [ids.supervisor]: t("06:05"), [ids.employee]: t("06:38"),
@@ -712,10 +864,12 @@ export function createSeed(clock: Clock): MockDb {
   });
   const flagDay = harareTime(addDays(today, -5), "10:00");
   const featureFlags: FeatureFlag[] = [
+    // ADD-40: off — the Site manager clocks workers in and out. On: workers clock in on their phones.
+    flag("employee_self_clock", "Self clock-in", "Workers clock themselves in and out on their phones (with location). Off: the Site manager clocks them in.", false, null, flagDay),
     flag("camera_feed_simulated", "Simulated camera feed", "Camera observations come from the simulator until the pilot cameras are installed.", true, null, flagDay),
     flag("gps_route_simulator", "Simulated GPS trackers", "Machine positions come from the route simulator until hardware trackers are fitted.", true, null, flagDay),
     flag("offline_outbox", "Offline outbox", "Problem reports and delay notes queue on the phone when there is no signal.", true, null, flagDay),
-    flag("live_map", "Live map", "Live machine positions on the management and supervisor maps.", true, ids.tenant, flagDay),
+    flag("live_map", "Live map", "Live machine positions on the management maps.", true, ids.tenant, flagDay),
     flag("cash_module", "Cash requests", "Cash requests, receipts and returned balances.", true, ids.tenant, flagDay),
     flag("live_map_kadoma", "Live map", "Live machine positions (trial tenant: off until trackers are fitted).", false, "ten_kadoma", harareTime(addDays(today, -6), "11:30")),
     flag("cv_scoop_count_model", "Camera scoop-count model", "Real computer-vision scoop counting. Roadmap.", false, null, flagDay),
@@ -726,7 +880,8 @@ export function createSeed(clock: Clock): MockDb {
 
   /* ------------------------- role scope v2 (CONTRACT-PROPOSAL) --------------------------- */
 
-  // Supervisors request fuel; the PM decides (SCP-10). Blessing's EX 02 top-up explains the
+  // Site managers request fuel; within the day's fuel plan the System approves it, beyond it the Boss
+  // decides (ADD-58). Blessing's EX 02 top-up explains the
   // 40 L field refuel in the fuel-variance alert: it was received, but no issue was recorded.
   const fuelRequests: MockDb["fuelRequests"] = [
     {
@@ -735,12 +890,15 @@ export function createSeed(clock: Clock): MockDb {
       reason: "Top up before the afternoon load-and-haul to the wash plant", low_fuel: false, state: "requested",
       requested_by_name: "Farai Ncube", requested_by_id: ids.supervisor, requested_at: t("13:40"),
       decided_by_name: null, decided_at: null, decision_note: null, received: null,
+      // FL 01 has 50 L planned today: 60 L is 10 L beyond the plan, so it waits for the Boss.
+      plan_check: { date: today, planned_l: 50, committed_l: 0, remaining_l: 50, within: false, over_l: 10 },
     },
     {
       id: "frq_ex02_low", section_id: ids.sectionSouth, equipment: { id: ids.ex02, code: "EX 02" },
       deployment_id: ids.southDeployment, litres_requested: 40, reason: "Gauge near reserve after the long dig", low_fuel: true,
       state: "received", requested_by_name: "Blessing Zulu", requested_by_id: ids.supervisorSouth, requested_at: t("10:20"),
-      decided_by_name: "Tatenda Moyo", decided_at: t("10:28"), decision_note: "Approved — bowser to South pit",
+      decided_by_name: "System", decided_at: t("10:20"), decision_note: "Within the day's fuel plan (EX 02: 110 L planned, 0 L already approved)",
+      plan_check: { date: today, planned_l: 110, committed_l: 0, remaining_l: 110, within: true, over_l: null },
       received: {
         litres: 40, received_at: t("10:55"), confirmed_by_name: "Blessing Zulu", lasts_until_at: t("12:55"),
         lasts_assumptions: ["40 L ÷ 20 L/h working (figures op_ex02_v1) = 2 h", "Estimate: check the gauge before relying on it"],
@@ -840,6 +998,13 @@ export function createSeed(clock: Clock): MockDb {
     fuelMovements,
     fuelReconHistory,
     cashRequests,
+    budgetPlans,
+    oreGradings,
+    dailyPlans,
+    taskPlans,
+    stockpiles,
+    tripCounts,
+    washPlantRuns,
     cashRequesters,
     materialRecords,
     corrections,
@@ -857,7 +1022,7 @@ export function createSeed(clock: Clock): MockDb {
         "Walk around your machine and check it before you start it.",
         "Keep 3 machine lengths from the edge of a pit wall or stockpile.",
         "Stop work and press Safety stop if anything is unsafe. You will never be blamed for it.",
-        "No alcohol or drugs on site. Tell your supervisor if you are not fit to work.",
+        "No alcohol or drugs on site. Tell your manager if you are not fit to work.",
       ],
       updated_by_name: "Tatenda Moyo",
       updated_at: y("08:00"),
@@ -865,11 +1030,11 @@ export function createSeed(clock: Clock): MockDb {
     safetyAcks: [],
     chatMessages: [
       {
-        id: "msg_1", author: { id: ids.pm, name: "Tatenda Moyo", role: "project_manager", job: "Project Manager" },
+        id: "msg_1", author: { id: ids.pm, name: "Tatenda Moyo", role: "site_manager", job: "Site manager" },
         body: "Good morning all. The wash plant stops 12:00–12:30 for a screen change. Keep loads at the stockpile until then.",
         sent_at: t("06:20"), ack_count: 2, acked_by_me: false, mine: false,
         acks: [
-          { user_id: ids.supervisor, name: "Farai Ncube", role: "supervisor", acknowledged_at: t("06:25") },
+          { user_id: ids.supervisor, name: "Farai Ncube", role: "site_manager", acknowledged_at: t("06:25") },
           { user_id: ids.employee, name: "Tinashe Dube", role: "employee", acknowledged_at: t("06:41") },
         ],
       },
@@ -934,6 +1099,7 @@ export function createSeed(clock: Clock): MockDb {
         pause_delay_after_min: 30,
         slow_cycle_threshold_pct: 25,
         pm_may_record_fuel_issue: true,
+        baseline_t_per_l: 2,
       },
       role_permissions: Object.fromEntries(Object.entries(ROLE_PERMISSIONS).map(([role, perms]) => [role, [...perms]])) as MockDb["settings"]["role_permissions"],
       version: 1,

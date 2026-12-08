@@ -25,7 +25,7 @@ async def test_pages_walk_every_row_once_newest_first(
     for minute in (1, 2, 2, 3, 4):  # two rows share a timestamp: the id breaks the tie
         record_audit(db_session, at=base + timedelta(minutes=minute), action="test.page", tenant_id=world.tenant_id)
     await db_session.flush()
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
 
     seen: list[int] = []
     cursor: str | None = None
@@ -55,7 +55,7 @@ async def test_pages_walk_every_row_once_newest_first(
 
 
 async def test_limit_is_capped_at_200(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
 
     response = await client.get(AUDIT, params={"limit": 201}, headers=session.headers)
 
@@ -64,7 +64,7 @@ async def test_limit_is_capped_at_200(client: AsyncClient, world: World) -> None
 
 
 async def test_a_bad_cursor_is_a_field_error(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("pm"))
+    session = await sign_in(client, world.user("manager"))
 
     response = await client.get(AUDIT, params={"cursor": "not-a-cursor"}, headers=session.headers)
 

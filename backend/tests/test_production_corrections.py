@@ -23,14 +23,16 @@ RECORD: dict[str, Any] = {
 
 
 async def test_the_funnel_keeps_every_stage_separate(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     funnel = (await client.get("/api/v1/production/funnel", headers=pm.headers)).json()
 
     assert funnel["from"] == "2026-11-27T22:00:00Z"
     assert funnel["stages"] == [
         {"stage": "excavated", "quantity": 520.0, "unit": "t"},
-        {"stage": "delivered", "quantity": 520.0, "unit": "t"},
+        # ADD-45: loading to tippers is its own stage (not recorded here); "delivered" became "stockpiled".
+        {"stage": "loaded_to_tipper", "quantity": None, "unit": "t"},
+        {"stage": "stockpiled", "quantity": 520.0, "unit": "t"},
         {"stage": "plant_fed", "quantity": 520.0, "unit": "t"},
         {"stage": "processed", "quantity": 500.0, "unit": "t"},
         {"stage": "gold_recovered", "quantity": 36.0, "unit": "g"},
@@ -40,21 +42,21 @@ async def test_the_funnel_keeps_every_stage_separate(client: AsyncClient, riverb
 async def test_an_accepted_correction_is_the_current_value_and_the_record_stays(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    """INV-21: yesterday's delivered 470 t was corrected to 475 t (accepted by the PM)."""
-    pm = await demo_sign_in(client, "pm")
+    """INV-21: yesterday's stockpiled 470 t was corrected to 475 t (accepted by the PM)."""
+    pm = await demo_sign_in(client, "manager")
 
     funnel = (await client.get("/api/v1/production/funnel", params=YESTERDAY, headers=pm.headers)).json()
     records = (await client.get("/api/v1/material-records", params=YESTERDAY, headers=pm.headers)).json()["items"]
 
-    delivered = next(s for s in funnel["stages"] if s["stage"] == "delivered")
-    assert delivered["quantity"] == 475
+    stockpiled = next(s for s in funnel["stages"] if s["stage"] == "stockpiled")
+    assert stockpiled["quantity"] == 475
     assert next(r for r in records if r["id"] == "mr_y_del")["quantity"] == 475
     stored = await riverbed.get(MaterialRecord, "mr_y_del")
     assert stored is not None and stored.quantity == 470  # never edited in place
 
 
 async def test_material_record_rules(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     gold_in_tonnes = await client.post(
         "/api/v1/material-records", json={**RECORD, "stage": "gold_recovered"}, headers={**pm.headers, **idem()}
@@ -67,7 +69,7 @@ async def test_material_record_rules(client: AsyncClient, riverbed: AsyncSession
     )
     twice = await client.post(
         "/api/v1/material-records",
-        json={**RECORD, "stage": "delivered", "linked_from_id": "mr_exc"},
+        json={**RECORD, "stage": "stockpiled", "linked_from_id": "mr_exc", "pile_id": "pile_hg1"},
         headers={**pm.headers, **idem()},
     )
     created = await client.post("/api/v1/material-records", json=RECORD, headers={**pm.headers, **idem()})
@@ -101,8 +103,8 @@ async def test_cost_per_tonne_uses_processed_tonnes_and_lists_its_costs(
 
 
 async def test_a_correction_needs_another_person_to_decide(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
 
     requested = await client.post(
         "/api/v1/corrections",
@@ -150,7 +152,7 @@ async def test_a_correction_needs_another_person_to_decide(client: AsyncClient, 
 async def test_fuel_ledger_corrections_apply_on_read(client: AsyncClient, riverbed: AsyncSession) -> None:
     """SCP-07: nobody edits a fuel transaction; a correction does it."""
     chipo = await demo_sign_in(client, "storekeeper")
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     requested = await client.post(
         "/api/v1/corrections",
         json={"target_type": "fuel_movement", "target_id": "fm_tt02", "field": "litres", "new_value": 65,
@@ -172,7 +174,7 @@ async def test_fuel_ledger_corrections_apply_on_read(client: AsyncClient, riverb
 
 
 async def test_correction_targets_fields_and_scope_are_checked(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     def body(**overrides: Any) -> dict[str, Any]:
         return {"target_type": "deployment", "target_id": "dep_ex01", "field": "one_way_distance_km",
@@ -193,7 +195,6 @@ async def test_correction_targets_fields_and_scope_are_checked(client: AsyncClie
     assert bad_type.json()["errors"][0]["field"] == "target_type"
     assert bad_field.json()["errors"] == [{"field": "field", "message": "Not a correctable field"}]
     assert bad_value.json()["errors"] == [{"field": "new_value", "message": "Must be a number"}]
-    assert south.json()["code"] == "SECTION_FORBIDDEN"
-    # Farai sees his own requests and North-pit ones, not Blessing's South-pit request.
-    assert {c["id"] for c in history} >= {"cor_ex01_start", "cor_y_delivered"}
-    assert "cor_ex02_distance" not in {c["id"] for c in history}
+    # ADD-37: a Site manager requests and sees corrections for every section.
+    assert south.status_code == 201, south.text
+    assert {c["id"] for c in history} >= {"cor_ex01_start", "cor_y_delivered", "cor_ex02_distance"}

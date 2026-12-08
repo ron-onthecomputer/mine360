@@ -63,3 +63,14 @@ export function releasePreview(profile: PreviewProfile, inputs: PreviewInputs): 
     expected_t: scoops !== null && tPerScoop !== null ? round(scoops * tPerScoop) : null,
   };
 }
+
+/**
+ * ADD-52: a live Preview while planning the day: the tonnes the planned litres should move at the
+ * site's baseline t/L. The server's plan totals are the figures shown once saved; this is labelled
+ * "Preview" and never stored.
+ */
+export function planTonnesPreview(fuelLitres: readonly number[], baselineTPerL: number | null | undefined): { fuel_l: number; tonnes: number | null } {
+  const fuel = Math.round(fuelLitres.reduce((sum, l) => sum + (Number.isFinite(l) ? l : 0), 0) * 100) / 100;
+  if (!baselineTPerL || baselineTPerL <= 0) return { fuel_l: fuel, tonnes: null };
+  return { fuel_l: fuel, tonnes: Math.round(fuel * baselineTPerL * 100) / 100 };
+}

@@ -28,7 +28,6 @@ import {
   type PersonPerformance,
   type SiteSettings,
   isPositiveMoney,
-  zeroMoney,
   ShiftRequestDecisionRequest,
   START_OF_SHIFT_ITEMS,
   type Inspection,
@@ -37,10 +36,12 @@ import {
   type ShiftCloseCheck,
   type ShiftCloseItem,
   type ShiftRequest,
+  type ShiftRequestKind,
+  type BudgetCategory,
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
 import { isSiteWide } from "../auth";
-import { periodFilter, periodOrToday } from "../helpers";
+import { flagEnabled, periodFilter, periodOrToday } from "../helpers";
 import { addMinutes, harareDate, harareDayBounds } from "../clock";
 import { computeDashboard } from "../dashboard";
 import { harareClock } from "./deployments";
@@ -49,9 +50,16 @@ import { computeEstimates } from "../estimates";
 import { assertSection, byNewest, canSeeDeployment, canSeeSection, paginate, personName } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
 import { created, ok, type Router } from "../route";
-import type { AuthedUser, MockContext, MockDb, ShiftRequestRow } from "../types";
+import { openCashRequest } from "../budget";
+import { fuelPlanCheck } from "../planning";
+import type { AuthedUser, FuelRequestRow, MockContext, MockDb, ShiftRequestRow } from "../types";
 
 const ACTIVE = ["released", "departed", "working", "paused", "finished"];
+
+/** ADD-39: the budget category of a crew request's money. */
+const REQUEST_BUDGET_CATEGORY: Record<ShiftRequestKind, BudgetCategory> = {
+  food: "food", ppe: "ppe", tools: "parts", equipment: "parts", assistance: "other", other: "other",
+};
 
 function notify(ctx: MockContext, kind: string, severity: "info" | "warning" | "critical", title: string, body: string, link: string | null) {
   ctx.db().notifications.unshift({ id: ctx.newId("ntf"), kind, title, body, severity, link, created_at: ctx.clock().toISOString(), acked_at: null });
@@ -113,15 +121,15 @@ function closeCheck(db: MockDb, shiftId: string, sectionId: string): ShiftCloseC
     blockers.push({
       kind: "attendance_unmarked",
       message: `Attendance not marked for ${unmarked.length} ${unmarked.length === 1 ? "person" : "people"}: ${unmarked.map((w) => w.name).join(", ")}`,
-      link: "/attendance",
+      link: "/shift/attendance",
     });
   }
   const openRequests = db.shiftRequests.filter((r) => r.section_id === sectionId && (r.state === "open" || r.state === "escalated"));
-  if (openRequests.length > 0) warnings.push({ kind: "requests_open", message: `${openRequests.length} crew request(s) still open`, link: "/more/requests" });
+  if (openRequests.length > 0) warnings.push({ kind: "requests_open", message: `${openRequests.length} crew request(s) still open`, link: "/shift/requests" });
   const openFuel = db.fuelRequests.filter((r) => r.section_id === sectionId && (r.state === "requested" || r.state === "approved"));
-  if (openFuel.length > 0) warnings.push({ kind: "fuel_requests_open", message: `${openFuel.length} fuel request(s) not yet received`, link: "/more/fuel-requests" });
+  if (openFuel.length > 0) warnings.push({ kind: "fuel_requests_open", message: `${openFuel.length} fuel request(s) not yet received`, link: "/fuel/requests" });
   const openProblems = db.problemReports.filter((p) => p.section_id === sectionId && p.status === "open");
-  if (openProblems.length > 0) warnings.push({ kind: "problems_open", message: `${openProblems.length} problem report(s) still open`, link: "/more/problem-reports" });
+  if (openProblems.length > 0) warnings.push({ kind: "problems_open", message: `${openProblems.length} problem report(s) still open`, link: "/shift/problem-reports" });
   const closure = db.shiftClosures.find((c) => c.shift_id === shiftId && c.section_id === sectionId);
   const hours = db.shiftHours.find((h) => h.shift_id === shiftId && h.section_id === sectionId);
   return {
@@ -145,7 +153,7 @@ function closeCheck(db: MockDb, shiftId: string, sectionId: string): ShiftCloseC
 export { closeCheck };
 
 /** ADD-20: who may take over a section's shift. */
-export const HANDOVER_ROLES = ["supervisor", "project_manager", "boss"] as const;
+export const HANDOVER_ROLES = ["site_manager", "boss"] as const;
 
 function myDay(db: MockDb, user: AuthedUser, now: Date): MyDay {
   const date = harareDate(now);
@@ -182,7 +190,11 @@ function myDay(db: MockDb, user: AuthedUser, now: Date): MyDay {
       )
     : [];
   const hours = shift ? db.shiftHours.find((h) => h.shift_id === shift.id && h.section_id === sectionId) : undefined;
-  const tasks: MyDay["tasks"] = [{ key: "clock_in", label: "Clock in for the shift", done: clocks.some((c) => c.kind === "in") }];
+  // ADD-40: unless self clock-in is switched on, the Site manager clocks the worker in and out.
+  const selfClock = flagEnabled(db, "employee_self_clock", db.tenantId);
+  const tasks: MyDay["tasks"] = [
+    { key: "clock_in", label: selfClock ? "Clock in for the shift" : "Get clocked in by your manager", done: clocks.some((c) => c.kind === "in") },
+  ];
   if (deployment) {
     tasks.push({ key: "confirm_assignment", label: `Confirm your assignment: ${deployment.primary_equipment.code}`, done: Boolean(confirmation) });
   } else if (crewRow) {
@@ -204,7 +216,7 @@ function myDay(db: MockDb, user: AuthedUser, now: Date): MyDay {
     });
   }
   tasks.push({ key: "end_checklist", label: "End-of-shift checklist and handover", done: Boolean(end) });
-  tasks.push({ key: "clock_out", label: "Clock out", done: last?.kind === "out" });
+  tasks.push({ key: "clock_out", label: selfClock ? "Clock out" : "Get clocked out by your manager", done: last?.kind === "out" });
 
   let progress: MyDay["progress"] = null;
   if (deployment && db.cameras.some((c) => c.purpose === "scoop_count" && c.assigned_equipment_code === deployment.primary_equipment.code)) {
@@ -265,29 +277,26 @@ function myDay(db: MockDb, user: AuthedUser, now: Date): MyDay {
         }
       : null,
     shift_started_at: hours?.started_at ?? null,
+    self_clock: selfClock,
+    // ADD-48: my machine's task plan for the day.
+    task_plan: deployment ? (db.taskPlans[deployment.id]?.tasks ?? []) : null,
   };
 }
 
 
 /* ------------------------------ settings (CQ-43) ------------------------------------------ */
 
-/** Roles a Project Manager may change; platform admins are managed by our team (Admin app). */
+/** Roles a Site manager may change; platform admins are managed by our team (Admin app). */
 const TENANT_ROLES = ROLES.filter((r) => r !== "platform_admin");
 const TENANT_PERMISSIONS = PERMISSIONS.filter((p) => !p.startsWith("platform."));
 /** Permissions that may never change for a role, with the reason shown in Settings. */
 const LOCKED: Partial<Record<Role, { permission: Permission; reason: string; keep: boolean }[]>> = {
-  supervisor: [
-    { permission: "fuel.issue", reason: "Supervisors never issue fuel: they request it (client rule SCP-10).", keep: false },
-    { permission: "request.decide", reason: "Supervisors escalate requests; the Project Manager decides (ADD-11).", keep: false },
-    { permission: "user.manage", reason: "Supervisors manage employee accounts of their own sections only (ADD-22).", keep: false },
-  ],
-  project_manager: [
-    { permission: "settings.manage", reason: "The Project Manager always keeps access to Settings.", keep: true },
-    { permission: "user.manage", reason: "The Project Manager always manages the accounts (ADD-22).", keep: true },
-    { permission: "shift.plan", reason: "Section supervisors plan shifts; the Project Manager sets the targets (ADD-15).", keep: false },
+  site_manager: [
+    { permission: "settings.manage", reason: "The Site manager always keeps access to Settings.", keep: true },
+    { permission: "user.manage", reason: "The Site manager always manages the accounts (ADD-22).", keep: true },
   ],
   employee: [
-    { permission: "fuel.issue", reason: "Only the Fuel Controller or the Project Manager issues fuel.", keep: false },
+    { permission: "fuel.issue", reason: "Only the Fuel Controller or the Site manager issues fuel.", keep: false },
     { permission: "user.manage", reason: "Employees do not manage accounts.", keep: false },
     { permission: "user.manage.crew", reason: "Employees do not manage accounts.", keep: false },
   ],
@@ -362,7 +371,7 @@ function performance(db: MockDb, user: AuthedUser, url: URL, now: Date): PersonP
         leave: count("leave"),
         unmarked: rows.filter((r) => !r?.status).length,
         hours_clocked: Math.round(hours * 100) / 100,
-        clock_ins_outside_site: clocks.filter((c) => c.kind === "in" && !c.inside_site).length,
+        clock_ins_outside_site: clocks.filter((c) => c.kind === "in" && c.inside_site === false).length,
         deployments: deps.length,
         cycles_accepted: withCamera.length > 0 ? withCamera.reduce((sum, e) => sum + (e.scoops.accepted ?? 0), 0) : null,
         camera_estimate_t: cam.length > 0 ? Math.round(cam.reduce((sum, v) => sum + (v.value ?? 0), 0) * 100) / 100 : null,
@@ -422,7 +431,11 @@ export function operationsHandlers(r: Router): HttpHandler[] {
           { field: "litres", message: `At most the ${machine.tank_capacity_l} L tank` },
         ]);
       }
-      const row = {
+      // ADD-58: within the machine's fuel plan for the day it is approved at once by the System (the
+      // plan's money is in the approved budget); beyond it, the Boss decides and is told.
+      const now = ctx.clock().toISOString();
+      const check = fuelPlanCheck(db, machine.id, harareDate(ctx.clock()), input.litres);
+      const row: FuelRequestRow = {
         id: ctx.newId("frq"),
         section_id: input.section_id,
         equipment: { id: machine.id, code: machine.code },
@@ -430,24 +443,24 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         litres_requested: input.litres,
         reason: input.reason.trim(),
         low_fuel: input.low_fuel,
-        state: "requested" as const,
+        state: check.within ? "approved" : "requested",
         requested_by_name: user.person.name,
         requested_by_id: user.person.id,
-        requested_at: ctx.clock().toISOString(),
-        decided_by_name: null,
-        decided_at: null,
-        decision_note: null,
+        requested_at: now,
+        decided_by_name: check.within ? "System" : null,
+        decided_at: check.within ? now : null,
+        decision_note: check.within ? `Within the day's fuel plan (${machine.code}: ${check.planned_l} L planned, ${check.committed_l} L already approved)` : null,
         received: null,
+        plan_check: check,
       };
       db.fuelRequests.unshift(row);
-      notify(
-        ctx,
-        input.low_fuel ? "low_fuel" : "fuel_request",
-        input.low_fuel ? "warning" : "info",
-        `${input.low_fuel ? "Low fuel: " : "Fuel request: "}${input.litres} L for ${machine.code}`,
-        `${user.person.name}: ${row.reason}`,
-        "/fuel/requests",
-      );
+      if (input.low_fuel) {
+        notify(ctx, "low_fuel", "warning", `Low fuel: ${input.litres} L for ${machine.code}`, `${user.person.name}: ${row.reason}`, "/fuel/requests");
+      }
+      if (!check.within) {
+        const why = check.planned_l === null ? `${machine.code} has no fuel planned for today` : `${check.over_l} L beyond ${machine.code}'s plan of ${check.planned_l} L`;
+        notify(ctx, "fuel_beyond_plan", "warning", `Fuel to approve: ${input.litres} L for ${machine.code}`, `${user.person.name}: ${row.reason}. ${why}.`, "/fuel/requests");
+      }
       const { requested_by_id: _by, ...view } = row;
       return created(view);
     }),
@@ -479,7 +492,7 @@ export function operationsHandlers(r: Router): HttpHandler[] {
       if (!row) throw notFound("Fuel request");
       assertSection(db, user, row.section_id);
       if (row.state !== "approved") {
-        throw problem("SEQUENCE_VIOLATION", row.state === "requested" ? "Wait for the Project Manager to approve the request." : `This request is ${row.state}.`);
+        throw problem("SEQUENCE_VIOLATION", row.state === "requested" ? "Wait for the Boss to approve the request." : `This request is ${row.state}.`);
       }
       if (input.received_at > ctx.clock().toISOString()) {
         throw problem("VALIDATION_ERROR", "Cannot be in the future.", [{ field: "received_at", message: "Cannot be in the future" }]);
@@ -550,7 +563,8 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         has_photo: Boolean(input.photo),
         photo_url: input.photo ?? null,
         estimated_value: input.estimated_value ?? null,
-        // ADD-11: an employee's request waits for the supervisor; anyone else's goes straight to the PM.
+        // ADD-37: an employee's request waits for the Site manager ("open"); a manager's own request is
+        // already with management ("escalated") and another manager decides it (as INV-21).
         state: user.person.role === "employee" ? "open" : "escalated",
         escalated_by_name: user.person.role === "employee" ? null : user.person.name,
         escalated_at: user.person.role === "employee" ? null : ctx.clock().toISOString(),
@@ -562,7 +576,7 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         decision_note: null,
       };
       db.shiftRequests.unshift(row);
-      notify(ctx, "shift_request", "info", `${user.person.name} requests ${input.kind === "ppe" ? "PPE" : input.kind}`, row.note.slice(0, 140), "/more/requests");
+      notify(ctx, "shift_request", "info", `${user.person.name} requests ${input.kind === "ppe" ? "PPE" : input.kind}`, row.note.slice(0, 140), "/shift/requests");
       return created(shiftRequestView(row, user));
     }),
 
@@ -596,9 +610,9 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         ctx,
         "shift_request_escalated",
         "info",
-        `${user.person.name} escalated a request${row.original ? " (adjusted by the supervisor)" : ""}`,
+        `${user.person.name} escalated a request${row.original ? " (adjusted)" : ""}`,
         row.note.slice(0, 140),
-        "/project-control?focus=requests",
+        "/shift/requests",
       );
       return ok(shiftRequestView(row, user));
     }),
@@ -610,48 +624,31 @@ export function operationsHandlers(r: Router): HttpHandler[] {
       if (!row) throw notFound("Request");
       assertSection(db, user, row.section_id);
       // As INV-21: nobody decides their own request.
-      if (row.requested_by_id === user.person.id) throw problem("FORBIDDEN", "You cannot decide your own request. The Project Manager decides it.");
-      // ADD-11: supervisors escalate, reject before escalating, or hand over what was approved.
-      const manager = user.person.role !== "supervisor" && user.permissions.includes("request.decide");
-      if (!manager && input.decision === "approved") throw problem("FORBIDDEN", "Escalate the request: the Project Manager approves it.");
+      if (row.requested_by_id === user.person.id) throw problem("FORBIDDEN", "You cannot decide your own request. Another manager decides it.");
+      // ADD-37: whoever holds request.decide decides directly. A role that only escalates (a site may
+      // still grant request.escalate in Settings) rejects before escalating, or hands over what was approved.
+      const manager = user.permissions.includes("request.decide");
+      if (!manager && input.decision === "approved") throw problem("FORBIDDEN", "Escalate the request: a manager approves it.");
       if (row.state === "rejected" || row.state === "fulfilled") throw problem("SEQUENCE_VIOLATION", `This request is already ${row.state}.`);
       if (input.decision === "fulfilled") {
         if (row.state !== "approved") throw problem("SEQUENCE_VIOLATION", "Only an approved request can be marked delivered.");
       } else if (row.state === "approved") {
         throw problem("SEQUENCE_VIOLATION", "This request is already approved.");
-      } else if (manager && row.state === "open") {
-        throw problem("SEQUENCE_VIOLATION", "This request is still with the section supervisor.");
       } else if (!manager && row.state !== "open") {
-        throw problem("SEQUENCE_VIOLATION", "This request is with the Project Manager.");
+        throw problem("SEQUENCE_VIOLATION", "This request is with the Site manager.");
       }
       if (input.decision === "rejected" && !input.note?.trim()) {
         throw problem("VALIDATION_ERROR", "Say why the request is rejected.", [{ field: "note", message: "A reason is required" }]);
       }
       if (input.decision === "approved" && row.estimated_value) {
-        if (!user.permissions.includes("cash.approve")) throw problem("FORBIDDEN", "You cannot approve a request with a money value.");
-        // One approval covers both; the cashier still releases the money (INV-17).
-        const value = row.estimated_value;
-        const zero = zeroMoney(value.currency);
-        const cashId = ctx.newId("cr");
-        db.cashRequests.push({
-          id: cashId,
-          section_id: row.section_id,
-          requested_by_name: row.requested_by_name,
-          purpose: `Crew request: ${row.note}`,
-          amount: value,
-          state: "approved",
-          released: zero,
-          verified: zero,
-          returned: zero,
-          unexplained: zero,
-          events: [
-            { id: ctx.newId("ce"), kind: "requested", amount: value, actor_name: row.requested_by_name, occurred_at: row.requested_at, note: null },
-            { id: ctx.newId("ce"), kind: "approved", amount: value, actor_name: user.person.name, occurred_at: ctx.clock().toISOString(), note: null },
-          ],
-          receipts: [],
+        // ADD-39: the money goes through the budget like any cash request: approved at once within the
+        // weekly budget, otherwise it waits for the Boss. The cashier still releases it (INV-17).
+        const cash = openCashRequest(ctx, {
+          section_id: row.section_id, purpose: `Crew request: ${row.note}`, amount: row.estimated_value,
+          category: REQUEST_BUDGET_CATEGORY[row.kind], requested_by: { id: row.requested_by_id, name: row.requested_by_name },
+          requested_at: row.requested_at,
         });
-        db.cashRequesters[cashId] = row.requested_by_id;
-        row.cash_request_id = cashId;
+        row.cash_request_id = cash.id;
       }
       if (input.decision === "rejected") row.rejected_stage = manager ? "management" : "supervisor";
       row.state = input.decision;
@@ -704,7 +701,7 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         defects_note: input.defects_note?.trim() || null,
       };
       db.inspections.unshift(inspection);
-      if (defects) notify(ctx, "inspection_defects", "warning", `${machine.code} failed its pre-start check`, inspection.defects_note ?? "", "/more/inspections");
+      if (defects) notify(ctx, "inspection_defects", "warning", `${machine.code} failed its pre-start check`, inspection.defects_note ?? "", "/shift/inspections");
       return created(inspection);
     }),
 
@@ -755,7 +752,7 @@ export function operationsHandlers(r: Router): HttpHandler[] {
           "warning",
           `${user.person.name}: ${input.ppe_ok === false ? "PPE missing" : `${failed} safety item(s) answered No`}`,
           input.ppe_missing?.trim() || "See the checklist.",
-          "/attendance",
+          "/shift/attendance",
         );
       }
       const { employee_id: _e, ...view } = row;
@@ -904,7 +901,7 @@ export function operationsHandlers(r: Router): HttpHandler[] {
       if (input.handover_to_id) {
         taker = db.people.find((p) => p.id === input.handover_to_id && !p.deleted && p.active !== false);
         if (!taker || !(HANDOVER_ROLES as readonly string[]).includes(taker.role)) {
-          throw problem("VALIDATION_ERROR", "Choose who takes over.", [{ field: "handover_to_id", message: "Choose a supervisor or manager" }]);
+          throw problem("VALIDATION_ERROR", "Choose who takes over.", [{ field: "handover_to_id", message: "Choose a manager" }]);
         }
         if (taker.id === user.person.id) throw problem("VALIDATION_ERROR", "Hand over to someone else.", [{ field: "handover_to_id", message: "Not yourself" }]);
         handoverTo = taker.name;

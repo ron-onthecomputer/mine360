@@ -50,6 +50,13 @@ export function productionHandlers(r: Router): HttpHandler[] {
           throw problem("VALIDATION_ERROR", "Link to an earlier stage.", [{ field: "linked_from_id", message: "Must be an earlier stage" }]);
         }
       }
+      // ADD-45: a stockpiled record says which pile it went to; a plant_fed one which pile it came from.
+      const pile = input.pile_id ? db.stockpiles.find((p) => p.id === input.pile_id) : undefined;
+      if (input.pile_id && !pile) throw problem("VALIDATION_ERROR", "No such pile.", [{ field: "pile_id", message: "No such pile" }]);
+      if ((input.stage === "stockpiled" || input.stage === "plant_fed") && !pile) {
+        const message = input.stage === "stockpiled" ? "Choose the pile it went to" : "Choose the pile it came from";
+        throw problem("VALIDATION_ERROR", `${message}.`, [{ field: "pile_id", message }]);
+      }
       const record: MaterialRecord = {
         id: ctx.newId("mr"),
         stage: input.stage,
@@ -62,6 +69,8 @@ export function productionHandlers(r: Router): HttpHandler[] {
         confirmed_by_name: user.person.name,
         occurred_at: input.occurred_at,
         reporting_period: input.reporting_period,
+        pile: pile && (input.stage === "stockpiled" || input.stage === "plant_fed") ? { id: pile.id, name: pile.name } : null,
+        wash_run_id: null,
       };
       db.materialRecords.push(record);
       return created(record);

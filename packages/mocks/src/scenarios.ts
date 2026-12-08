@@ -64,6 +64,11 @@ export function toFreshDay(db: MockDb): MockDb {
     checklists: db.checklists.filter((c) => c.shift_id !== todayShift),
     assignmentConfirmations: Object.fromEntries(Object.entries(db.assignmentConfirmations).filter(([id]) => !removedDeployments.has(id))),
     shiftClosures: db.shiftClosures.filter((c) => c.shift_id !== todayShift),
+    // Phase 4: the day's plan was made the evening before and stays; the geologist grades in the morning.
+    oreGradings: db.oreGradings.filter((g) => !isToday(g.entered_at)),
+    taskPlans: Object.fromEntries(Object.entries(db.taskPlans).filter(([id]) => !removedDeployments.has(id))),
+    tripCounts: db.tripCounts.filter((t) => !isToday(t.tapped_at)),
+    washPlantRuns: db.washPlantRuns.filter((w) => w.date !== db.today),
   };
 }
 

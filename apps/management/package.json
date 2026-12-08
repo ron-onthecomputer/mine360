@@ -18,6 +18,7 @@
     "@mine360/domain": "workspace:*",
     "@mine360/map": "workspace:*",
     "@mine360/mocks": "workspace:*",
+    "@mine360/offline": "workspace:*",
     "@mine360/schemas": "workspace:*",
     "@mine360/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
@@ -26,6 +27,7 @@
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
     "react-router": "^7.18.7",
+    "workbox-window": "^7.4.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -38,13 +40,16 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "eslint": "^10.15.0",
+    "fake-indexeddb": "^6.2.8",
     "jsdom": "^31.0.1",
     "msw": "^3.0.8",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

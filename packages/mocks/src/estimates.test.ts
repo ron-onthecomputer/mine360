@@ -7,7 +7,7 @@ const { api, call, login } = useMockApi();
 
 describe("EX 01 example deployment estimates (CLAUDE.md §8, spec §12 golden test)", () => {
   it("returns the client's exact figures, each with its own kind and unit (INV-11)", async () => {
-    const token = await login("pm");
+    const token = await login("manager");
     const res = await call("GET", `/deployments/${SEED_IDS.exampleDeployment}/estimates`, { token });
     expect(res.status).toBe(200);
     const e = DeploymentEstimates.parse(res.body);
@@ -40,7 +40,7 @@ describe("EX 01 example deployment estimates (CLAUDE.md §8, spec §12 golden te
   });
 
   it("uses the deployment snapshot, not the machine's current figures (INV-05)", async () => {
-    const token = await login("pm");
+    const token = await login("manager");
     const created = await call("POST", `/equipment/${SEED_IDS.ex01}/operating-profiles`, {
       token,
       body: {

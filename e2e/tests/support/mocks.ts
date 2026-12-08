@@ -29,8 +29,14 @@ export const harareAt = (hhmm: string) => new Date(`${harareToday()}T${hhmm}:00+
  * A person on their own device: their own browser context (own cookies and storage), the Harare
  * timezone, and a fixed clock so every default time ("now") is exactly the story's time.
  */
-export async function personOn(browser: Browser, app: AppId, at: string): Promise<{ context: BrowserContext; page: Page }> {
-  const device = app === "management" || app === "admin" ? devices["Desktop Chrome"] : devices["Pixel 7"];
+export async function personOn(
+  browser: Browser,
+  app: AppId,
+  at: string,
+  on: "phone" | "desktop" = app === "management" || app === "admin" ? "desktop" : "phone",
+): Promise<{ context: BrowserContext; page: Page }> {
+  // ADD-37: Site managers use Management on their phones in the field.
+  const device = on === "desktop" ? devices["Desktop Chrome"] : devices["Pixel 7"];
   const context = await browser.newContext({ ...device, timezoneId: "Africa/Harare", locale: "en-ZW", baseURL: APP[app] });
   await context.clock.setFixedTime(harareAt(at));
   const page = await context.newPage();

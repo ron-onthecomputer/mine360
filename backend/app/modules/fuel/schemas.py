@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.types import UtcDateTime
 from app.modules.deployments.schemas import EquipmentRef
+from app.modules.planning.schemas import FuelPlanCheck
 
 NonNegative = Annotated[float, Field(ge=0)]
 Positive = Annotated[float, Field(gt=0)]
@@ -56,6 +57,8 @@ class FuelMovementOut(BaseModel):
     evidence: str | None = None
     level_after_l: float | None = None
     issue_estimate: IssueEstimate | None = None
+    # CQ-68 (ADD-58): an issue past the machine's fuel plan for the day, flagged for the Boss.
+    beyond_plan: bool | None = None
 
 
 class CreateFuelMovementRequest(BaseModel):
@@ -115,6 +118,8 @@ class FuelRequestOut(BaseModel):
     decided_at: UtcDateTime | None = None
     decision_note: str | None = None
     received: FuelReceived | None = None
+    # CQ-68 (ADD-58): the check against the machine's fuel plan for the day.
+    plan_check: FuelPlanCheck | None = None
 
 
 class CreateFuelRequestRequest(BaseModel):

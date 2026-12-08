@@ -65,7 +65,7 @@ export function ProductionPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Production"
+        title="Production funnel"
         description="Each material stage on its own: excavated, delivered, fed, processed and gold recovered."
         actions={<PeriodPicker period={period} onChange={setPeriod} />}
       />

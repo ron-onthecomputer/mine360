@@ -13,7 +13,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type Page } from "@playwright/test";
-import type { AppId } from "../tests/support/mocks";
+import type { ScreenApp as AppId } from "../tests/support/screens";
 import { OWNER, SCREENS, STRANGER, THEMES, VIEWPORTS, openDevice, openScreen, settle, signInTo, type Screen, type ViewportId } from "../tests/support/screens";
 
 const LABEL = process.env.SCREENS_LABEL ?? "";

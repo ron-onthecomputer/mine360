@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Final, Literal, get_args
 
-Role = Literal["boss", "project_manager", "supervisor", "employee", "storekeeper", "cashier", "platform_admin"]
+# ADD-37 (CQ-65): "site_manager" replaces "project_manager" and "supervisor".
+Role = Literal["boss", "site_manager", "employee", "storekeeper", "cashier", "guard", "platform_admin"]
 ROLES: Final[tuple[str, ...]] = get_args(Role)
 
 Permission = Literal[
@@ -39,10 +40,13 @@ Permission = Literal[
     "cash.request",
     "cash.approve",
     "cash.release",
+    "budget.plan",  # ADD-38 (CQ-67)
+    "budget.approve",  # ADD-38 (CQ-67)
     "receipt.upload",
     "receipt.verify",
     "production.view",
     "production.record",
+    "trip.count",  # ADD-49 (CQ-69)
     "correction.request",
     "correction.decide",
     "field_report.create",
@@ -75,34 +79,28 @@ _KNOWN = frozenset(PERMISSIONS)
 
 # Roles whose permissions apply to the whole site; everyone else is limited to their sections
 # (403 SECTION_FORBIDDEN) or to their own records (packages/schemas SITE_WIDE_ROLES).
-SITE_WIDE_ROLES: Final[frozenset[str]] = frozenset({"boss", "project_manager", "storekeeper", "cashier"})
+SITE_WIDE_ROLES: Final[frozenset[str]] = frozenset({"boss", "site_manager", "storekeeper", "cashier", "guard"})
 
 ROLE_PERMISSIONS: Final[Mapping[str, tuple[str, ...]]] = {
     "boss": (
         "overview.view", "map.view", "shift.view", "equipment.view", "deployment.view", "attendance.view",
-        "camera.view", "fuel.view", "cash.view", "cash.approve", "production.view", "correction.decide",
-        "people.view", "report.view", "report.export",
+        "camera.view", "fuel.view", "fuel.request.decide", "cash.view", "cash.approve", "budget.approve",
+        "production.view", "correction.decide", "people.view", "report.view", "report.export",
         "chat.use",
     ),
-    "project_manager": (
-        "overview.view", "map.view", "shift.view", "shift.target", "equipment.view", "equipment.register.edit",
-        "equipment.add", "cost.record", "income.record",
-        "equipment.operating_profile.edit", "deployment.view", "deployment.release", "deployment.actions",
-        "attendance.view", "attendance.mark", "camera.view", "camera.review", "fuel.view", "fuel.issue",
-        "fuel.count", "cash.view", "cash.request", "cash.approve", "receipt.upload", "production.view",
-        "production.record", "correction.request", "correction.decide", "field_report.create", "people.view",
-        "report.view", "report.export", "settings.manage", "fuel.request.decide", "request.create",
-        "request.decide", "inspection.record", "problem.resolve", "receipt.verify",
-        "user.manage", "chat.use",
-    ),
-    # SCP-10: supervisors request fuel and confirm receipt; they never hold fuel.issue.
-    "supervisor": (
-        "overview.view", "map.view", "shift.view", "shift.plan", "equipment.view", "equipment.operating_profile.edit",
+    # ADD-37: the Site manager does what the Project Manager and the section supervisor did, site-wide.
+    # Crew requests go straight to the Site manager (no request.escalate); a requester never decides
+    # their own request (INV-21). ADD-38/39: the Site manager plans the budget; cash over it is the Boss's.
+    "site_manager": (
+        "overview.view", "map.view", "shift.view", "shift.plan", "shift.target", "shift.close",
+        "equipment.view", "equipment.register.edit", "equipment.add", "equipment.operating_profile.edit",
         "deployment.view", "deployment.release", "deployment.actions", "attendance.view", "attendance.mark",
-        "clock.self", "camera.view", "fuel.view", "cash.view", "cash.request", "receipt.upload",
+        "clock.self", "camera.view", "camera.review", "fuel.view", "fuel.issue", "fuel.count", "fuel.request",
+        "cash.view", "cash.request", "budget.plan", "receipt.upload", "receipt.verify",
         "production.view", "production.record", "correction.request", "correction.decide", "field_report.create",
-        "fuel.request", "request.create", "request.escalate", "inspection.record", "shift.close", "problem.resolve",
-        "user.manage.crew", "chat.use", "equipment.add", "task.assign",
+        "people.view", "report.view", "report.export", "settings.manage", "request.create", "request.decide",
+        "inspection.record", "problem.resolve", "user.manage", "chat.use", "task.assign", "cost.record",
+        "income.record",
     ),
     "employee": (
         "deployment.view", "clock.self", "cash.view", "cash.request", "receipt.upload", "correction.request",
@@ -114,6 +112,8 @@ ROLE_PERMISSIONS: Final[Mapping[str, tuple[str, ...]]] = {
         "chat.use",
     ),
     "cashier": ("cash.view", "cash.release", "receipt.verify", "report.view", "chat.use"),
+    # ADD-49: the gate guard only counts tipper trips per stockpile.
+    "guard": ("trip.count",),
     "platform_admin": (
         "camera.view", "platform.health", "platform.devices", "platform.tenants", "platform.audit", "platform.flags",
     ),

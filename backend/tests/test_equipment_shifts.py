@@ -32,14 +32,23 @@ EX01_FIGURES = {
 
 
 async def test_register_lists_machines_by_code(client: AsyncClient, riverbed: AsyncSession) -> None:
-    supervisor = await demo_sign_in(client, "supervisor", app="supervisor")
+    supervisor = await demo_sign_in(client, "farai", app="supervisor")
     employee = await demo_sign_in(client, "employee", app="employee")
 
     listed = await client.get("/api/v1/equipment", headers=supervisor.headers)
     one = await client.get("/api/v1/equipment/eq_ex01", headers=supervisor.headers)
     refused = await client.get("/api/v1/equipment", headers=employee.headers)
 
-    assert [m["code"] for m in listed.json()["items"]] == ["EX 01", "EX 02", "FL 01", "TT 01", "TT 02", "TT 03"]
+    assert [m["code"] for m in listed.json()["items"]] == [
+        "EX 01",
+        "EX 02",
+        "FL 01",
+        "GEN 01",
+        "TT 01",
+        "TT 02",
+        "TT 03",
+        "WP 01",
+    ]
     assert one.json() == {
         "id": "eq_ex01",
         "code": "EX 01",
@@ -50,12 +59,13 @@ async def test_register_lists_machines_by_code(client: AsyncClient, riverbed: As
         "version": 3,
         "section_id": "sec_north",
         "fuel_type": "diesel",
+        "designed_capacity_t": None,  # ADD-50: tippers only
     }
     assert refused.status_code == 403
 
 
 async def test_profiles_are_listed_newest_first(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     items = (await client.get("/api/v1/equipment/eq_ex01/operating-profiles", headers=pm.headers)).json()["items"]
 
@@ -68,7 +78,7 @@ async def test_tank_mismatch_refuses_the_figures_and_leaves_the_register_alone(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     """INV-04: the server answers TANK_MISMATCH and the PM must resolve it in the register."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     headers = {**farai.headers, **idem()}
 
     first = await client.post(
@@ -82,7 +92,7 @@ async def test_tank_mismatch_refuses_the_figures_and_leaves_the_register_alone(
     problem = first.json()
     assert problem["code"] == "TANK_MISMATCH"
     assert problem["errors"] == [{"field": "tank_capacity_l", "message": "Register says 300 L"}]
-    assert "Project Manager" in problem["detail"]
+    assert "Site manager" in problem["detail"]
     machine = await riverbed.get(Equipment, "eq_ex01")
     assert machine is not None and machine.tank_capacity_l == 300
     profiles = await riverbed.scalar(
@@ -91,11 +101,11 @@ async def test_tank_mismatch_refuses_the_figures_and_leaves_the_register_alone(
     assert profiles == 2
     tasks = (await riverbed.execute(select(Notification).where(Notification.kind == "tank_mismatch"))).scalars().all()
     assert len(tasks) == 1  # the retry did not raise a second task
-    assert tasks[0].recipient_role == "project_manager"
+    assert tasks[0].recipient_role == "site_manager"
 
 
 async def test_new_figures_are_a_new_version(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     created = await client.post(
         "/api/v1/equipment/eq_ex01/operating-profiles", json=EX01_FIGURES, headers={**farai.headers, **idem()}
@@ -111,22 +121,23 @@ async def test_new_figures_are_a_new_version(client: AsyncClient, riverbed: Asyn
     assert len(history["items"]) == 3
 
 
-async def test_supervisors_only_change_figures_of_their_sections(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_only_managers_change_operating_figures(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """INV-20: the Fuel Controller sees machines but never changes their figures."""
+    chipo = await demo_sign_in(client, "storekeeper")
 
     response = await client.post(
-        "/api/v1/equipment/eq_ex02/operating-profiles", json=EX01_FIGURES, headers={**farai.headers, **idem()}
+        "/api/v1/equipment/eq_ex02/operating-profiles", json=EX01_FIGURES, headers={**chipo.headers, **idem()}
     )
 
     assert response.status_code == 403
-    assert response.json()["code"] == "SECTION_FORBIDDEN"
+    assert response.json()["code"] == "FORBIDDEN"
 
 
 # --- shifts ------------------------------------------------------------------------------------
 
 
 async def test_shifts_newest_first_with_a_date_filter(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     everything = (await client.get("/api/v1/shifts", headers=farai.headers)).json()["items"]
     today_only = (
@@ -157,12 +168,13 @@ async def test_shifts_newest_first_with_a_date_filter(client: AsyncClient, river
     ]
 
 
-async def test_supervisors_plan_their_sections_into_day_and_night_shifts(
+async def test_site_managers_plan_sections_into_day_and_night_shifts(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    """ADD-10, ADD-15."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+    """ADD-10, ADD-15, ADD-37: any Site manager plans any section; the boss does not plan."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
+    boss = await demo_sign_in(client, "boss")
     night = {"date": "2026-11-28", "kind": "night", "section_ids": ["sec_north"]}
 
     created = await client.post("/api/v1/shifts", json=night, headers={**farai.headers, **idem()})
@@ -174,6 +186,9 @@ async def test_supervisors_plan_their_sections_into_day_and_night_shifts(
         "/api/v1/shifts", json={**night, "date": "2026-11-27"}, headers={**farai.headers, **idem()}
     )
     by_pm = await client.post("/api/v1/shifts", json=night, headers={**pm.headers, **idem()})
+    by_boss = await client.post(
+        "/api/v1/shifts", json={**night, "date": "2026-11-29"}, headers={**boss.headers, **idem()}
+    )
     unknown = await client.post(
         "/api/v1/shifts", json={"date": "2026-11-30", "section_ids": ["sec_x"]}, headers={**farai.headers, **idem()}
     )
@@ -183,20 +198,22 @@ async def test_supervisors_plan_their_sections_into_day_and_night_shifts(
     assert (created.json()["starts_at"], created.json()["ends_at"]) == ("2026-11-28T16:00:00Z", "2026-11-29T04:00:00Z")
     assert created.json()["target_t"] is None  # the PM sets targets
     assert duplicate.json()["errors"] == [{"field": "date", "message": "Already planned"}]
-    assert other_section.json()["code"] == "SECTION_FORBIDDEN"
+    # Another Site manager's section joins the same night shift.
+    assert other_section.status_code in (200, 201), other_section.text
     assert ended.json()["errors"] == [{"field": "date", "message": "Cannot plan a shift that has ended"}]
-    assert by_pm.status_code == 403  # ADD-15: supervisors plan
+    assert by_pm.json()["errors"] == [{"field": "date", "message": "Already planned"}]
+    assert by_boss.status_code == 403
     assert unknown.json()["errors"] == [{"field": "section_ids[0]", "message": "No such section"}]
 
 
 async def test_the_pm_sets_targets_per_section(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """ADD-17."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+    """ADD-17: a Site manager sets the targets; the boss reads them."""
+    boss = await demo_sign_in(client, "boss")
+    pm = await demo_sign_in(client, "manager")
     url = f"/api/v1/shifts/{TODAY}/targets"
     body = {"target_t": 1200, "section_targets": [{"section_id": "sec_north", "target_t": 700}]}
 
-    by_supervisor = await client.put(url, json=body, headers={**farai.headers, **idem()})
+    by_supervisor = await client.put(url, json=body, headers={**boss.headers, **idem()})
     wrong = await client.put(
         url, json={"section_targets": [{"section_id": "sec_x", "target_t": 1}]}, headers={**pm.headers, **idem()}
     )
@@ -218,31 +235,37 @@ async def test_the_pm_sets_targets_per_section(client: AsyncClient, riverbed: As
 async def test_attendance_lists_the_whole_visible_crew_marked_or_not(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
 
     north = (await client.get(f"/api/v1/shifts/{TODAY}/attendance", headers=farai.headers)).json()["items"]
     everyone = (await client.get(f"/api/v1/shifts/{TODAY}/attendance", headers=pm.headers)).json()["items"]
 
     names = [row["employee"]["name"] for row in north]
     assert names == sorted(names)
-    assert len(north) == 7  # North pit crew only
+    assert len(north) == 9  # ADD-37: every Site manager sees the whole site's crew
     assert len(everyone) == 9
     rumbi = next(r for r in north if r["employee"]["id"] == "usr_rumbi")
     assert rumbi["status"] is None
     assert rumbi["marked_by_name"] is None
-    assert rumbi["clock_in"]["id"] == "clk_rumbi"
+    assert rumbi["clock_in"] is None  # ADD-40: waiting for the Site manager to clock her in
+    assert rumbi["job"] == "Tipper driver"
     precious = next(r for r in north if r["employee"]["id"] == "usr_precious")
     assert precious["status"] == "late"
     assert precious["reason"] == "Kombi broke down at the Mazowe bridge"
+    # INV-02: a manager's clock-in is Manual (by <name>) with no location, never "outside the site".
+    assert precious["clock_in"]["method"] == "supervisor"
+    assert precious["clock_in"]["recorded_by_name"] == "Farai Ncube"
+    assert precious["clock_in"]["inside_site"] is None
+    assert precious["clock_out"] is None
     nomsa = next(r for r in everyone if r["employee"]["id"] == "usr_nomsa")
-    assert nomsa["mismatch"] == "Clock-in was outside the site boundary"
-    assert nomsa["clock_in"]["inside_site"] is False
+    assert nomsa["mismatch"] is None
+    assert nomsa["clock_in"]["recorded_by_name"] == "Blessing Zulu"
 
 
 async def test_marking_attendance_needs_a_reason_unless_present(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    url = f"/api/v1/shifts/{TODAY}/attendance/usr_rumbi"
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    url = f"/api/v1/shifts/{TODAY}/attendance/usr_kuda"
 
     no_reason = await client.put(url, json={"status": "absent"}, headers={**farai.headers, **idem()})
     absent = await client.put(
@@ -259,24 +282,38 @@ async def test_marking_attendance_needs_a_reason_unless_present(client: AsyncCli
     assert body["mismatch"] == "Marked absent but clocked in"
 
 
-async def test_supervisors_mark_only_their_own_crew(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """The guide's example: Farai cannot edit another supervisor's attendance."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_only_managers_mark_attendance(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """INV-20, ADD-37: any Site manager marks any section's crew; an employee or a boss cannot."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    tinashe = await demo_sign_in(client, "employee", app="employee")
+    boss = await demo_sign_in(client, "boss")
+    url = f"/api/v1/shifts/{TODAY}/attendance/usr_nomsa"
 
-    response = await client.put(
-        f"/api/v1/shifts/{TODAY}/attendance/usr_nomsa", json={"status": "present"}, headers={**farai.headers, **idem()}
-    )
+    south = await client.put(url, json={"status": "present"}, headers={**farai.headers, **idem()})
+    employee = await client.put(url, json={"status": "present"}, headers={**tinashe.headers, **idem()})
+    owner = await client.put(url, json={"status": "present"}, headers={**boss.headers, **idem()})
 
-    assert response.status_code == 403
-    assert response.json()["code"] == "SECTION_FORBIDDEN"
+    assert south.status_code == 200, south.text
+    assert employee.status_code == owner.status_code == 403
 
 
 # --- clock events ------------------------------------------------------------------------------
 
 
+async def enable_self_clock(session: AsyncSession) -> None:
+    """ADD-40: the old self clock-in path, behind the employee_self_clock flag (off in the seed)."""
+    from app.modules.platform.models import FeatureFlag
+
+    flag = await session.get(FeatureFlag, "employee_self_clock")
+    assert flag is not None
+    flag.enabled = True
+    await session.flush()
+
+
 async def test_clock_in_twice_is_a_sequence_violation_and_out_follows_in(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
+    await enable_self_clock(riverbed)
     tinashe = await demo_sign_in(client, "employee", app="employee")
     here = {"lat": -17.1002, "lon": 31.0503, "accuracy_m": 8}
 
@@ -297,22 +334,24 @@ async def test_clock_in_twice_is_a_sequence_violation_and_out_follows_in(
     assert out_again.status_code == 409
 
 
-async def test_a_clock_in_outside_the_site_is_still_recorded(client: AsyncClient, riverbed: AsyncSession) -> None:
-    supervisor = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_a_clock_out_outside_the_site_is_still_recorded(client: AsyncClient, riverbed: AsyncSession) -> None:
+    await enable_self_clock(riverbed)
+    tinashe = await demo_sign_in(client, "employee", app="employee")
 
     response = await client.post(
         "/api/v1/clock-events",
-        json={"kind": "in", "lat": -17.3, "lon": 30.8, "accuracy_m": 20},
-        headers={**supervisor.headers, **idem()},
+        json={"kind": "out", "lat": -17.3, "lon": 30.8, "accuracy_m": 20},
+        headers={**tinashe.headers, **idem()},
     )
 
     assert response.status_code == 201
     assert response.json()["inside_site"] is False
+    assert response.json()["method"] == "app"
 
 
 async def test_employees_see_only_their_own_clock_events(client: AsyncClient, riverbed: AsyncSession) -> None:
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     own = (await client.get("/api/v1/clock-events", headers=tinashe.headers)).json()["items"]
     someone_else = await client.get("/api/v1/clock-events", params={"employee_id": "usr_kuda"}, headers=tinashe.headers)
@@ -322,8 +361,9 @@ async def test_employees_see_only_their_own_clock_events(client: AsyncClient, ri
     assert {e["employee_id"] for e in own} == {"usr_tinashe"}
     assert [e["id"] for e in own] == ["clk_tinashe", "clk_tinashe_y_out", "clk_tinashe_y"]
     assert someone_else.status_code == 403
-    assert other_section.json()["code"] == "SECTION_FORBIDDEN"
-    assert "usr_nomsa" not in {e["employee_id"] for e in crew}
+    # ADD-37: a Site manager sees every section's clock events.
+    assert other_section.status_code == 200
+    assert "usr_nomsa" in {e["employee_id"] for e in crew}
 
 
 async def test_a_late_clock_in_records_lateness_and_on_duty_shows_who_is_working(
@@ -335,8 +375,9 @@ async def test_a_late_clock_in_records_lateness_and_on_duty_shows_who_is_working
     from app.modules.shifts.models import AttendanceRecord
 
     await riverbed.execute(delete(AttendanceRecord).where(AttendanceRecord.employee_id == "usr_tinashe"))
+    await enable_self_clock(riverbed)
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     here = {"lat": -17.1002, "lon": 31.0503, "accuracy_m": 8}
     await client.post("/api/v1/clock-events", json={"kind": "out", **here}, headers={**tinashe.headers, **idem()})
     await client.post("/api/v1/clock-events", json={"kind": "in", **here}, headers={**tinashe.headers, **idem()})

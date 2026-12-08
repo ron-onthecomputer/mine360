@@ -26,8 +26,10 @@ from app.modules.production.schemas import (
     CreateMaterialRecordRequest,
     FunnelStage,
     MaterialRecordOut,
+    PileRef,
     ProductionFunnel,
 )
+from app.modules.stockpiles.models import Stockpile
 
 
 def record_view(record: MaterialRecord) -> MaterialRecordOut:
@@ -43,6 +45,8 @@ def record_view(record: MaterialRecord) -> MaterialRecordOut:
         confirmed_by_name=record.confirmed_by_name,
         occurred_at=record.occurred_at,
         reporting_period=record.reporting_period,
+        pile=PileRef(id=record.pile_id, name=record.pile_name or record.pile_id) if record.pile_id else None,
+        wash_run_id=record.wash_run_id,
     )
 
 
@@ -104,11 +108,20 @@ async def create_record(
             raise Problem(
                 "VALIDATION_ERROR", "Link to an earlier stage.", [("linked_from_id", "Must be an earlier stage")]
             )
+    # ADD-45: a stockpiled record says which pile it went to; a plant_fed one which pile it came from.
+    pile = await session.get(Stockpile, body.pile_id) if body.pile_id else None
+    if body.pile_id and (pile is None or pile.site_id != user.site_id):
+        raise Problem("VALIDATION_ERROR", "No such pile.", [("pile_id", "No such pile")])
+    takes_pile = body.stage in ("stockpiled", "plant_fed")
+    if takes_pile and pile is None:
+        message = "Choose the pile it went to" if body.stage == "stockpiled" else "Choose the pile it came from"
+        raise Problem("VALIDATION_ERROR", f"{message}.", [("pile_id", message)])
     record = MaterialRecord(
         id=new_id(), tenant_id=user.tenant_id, site_id=user.site_id, stage=body.stage, quantity=body.quantity,
         unit=body.unit, method=body.method, from_section=body.from_section, to_section=body.to_section,
         linked_from_id=body.linked_from_id, confirmed_by_id=user.id, confirmed_by_name=user.name,
         occurred_at=body.occurred_at, reporting_period=body.reporting_period, created_at=now,
+        pile_id=pile.id if pile and takes_pile else None, pile_name=pile.name if pile and takes_pile else None,
     )  # fmt: skip
     session.add(record)
     try:

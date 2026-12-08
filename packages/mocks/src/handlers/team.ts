@@ -65,7 +65,7 @@ export function teamHandlers(r: Router): HttpHandler[] {
       if (input.role === "platform_admin") throw problem("FORBIDDEN", "Mine360 platform accounts are created by the Mine360 team.");
       // ADD-22: supervisors create employees only, never another supervisor or anyone senior.
       if (!managesAll(user) && input.role !== "employee") {
-        throw problem("FORBIDDEN", "You can create employee accounts only. The Project Manager creates the others.");
+        throw problem("FORBIDDEN", "You can create employee accounts only. A Site manager creates the others.");
       }
       const errors: { field: string; message: string }[] = [];
       input.section_ids.forEach((id, i) => {
@@ -103,7 +103,7 @@ export function teamHandlers(r: Router): HttpHandler[] {
       const input = parseBody(UpdateUserRequest, body);
       if (input.role && input.role !== person.role) {
         if (input.role === "platform_admin") throw problem("FORBIDDEN", "Mine360 platform accounts are managed by the Mine360 team.");
-        if (!managesAll(user)) throw problem("FORBIDDEN", "Only the Project Manager changes a person's position.");
+        if (!managesAll(user)) throw problem("FORBIDDEN", "Only a Site manager changes a person's position.");
       }
       const errors: { field: string; message: string }[] = [];
       (input.section_ids ?? []).forEach((id, i) => {

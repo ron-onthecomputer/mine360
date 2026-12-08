@@ -73,10 +73,17 @@ from app.modules.notifications.models import Notification
 from app.modules.notifications.schemas import NotificationOut
 from app.modules.notifications.service import notify
 from app.modules.notifications.service import view as notification_view
+from app.modules.planning.service import task_plan_for
+from app.modules.platform.flags import EMPLOYEE_SELF_CLOCK, flag_enabled
 from app.modules.shifts.models import AttendanceRecord, ClockEvent, Shift, ShiftSectionHours
 from app.modules.shifts.schemas import PersonRef
 from app.modules.shifts.service import current_shift
 from app.modules.site.models import Geofence
+
+# ADD-39: the budget category of a crew request's money.
+REQUEST_BUDGET_CATEGORY = {
+    "food": "food", "ppe": "ppe", "tools": "parts", "equipment": "parts", "assistance": "other", "other": "other",
+}  # fmt: skip
 
 # INV-24: a report that reaches the server this much later than it happened is flagged as late.
 LATE_AFTER = timedelta(minutes=15)
@@ -179,7 +186,7 @@ async def report_problem(
         body=body.description[:140],
         # SCP-13: a Safety stop is always critical, for the section supervisor and management.
         severity="critical" if kind == "safety_stop" else "warning",
-        link="/more/problem-reports", section_id=section_id, now=now,
+        link="/shift/problem-reports", section_id=section_id, now=now,
     )  # fmt: skip
     record_audit(
         session, at=now, action=f"problem_report.{kind}", tenant_id=user.tenant_id, actor_id=user.id,
@@ -464,7 +471,8 @@ async def create_shift_request(
     row = ShiftRequest(
         id=new_id(), tenant_id=user.tenant_id, site_id=user.site_id, section_id=body.section_id, shift_id=shift_id,
         kind=body.kind, for_employee_id=for_id, for_employee_name=for_name, note=body.note, photo_key=photo_key,
-        # ADD-11: an employee's request waits for the supervisor; anyone else's goes straight to the PM.
+        # ADD-37: an employee's request waits for the Site manager ("open"); a manager's own request is
+        # already with management ("escalated") and another manager decides it (as INV-21).
         state="open" if user.role == "employee" else "escalated",
         requested_by_id=user.id, requested_by_name=user.name, requested_at=now,
         estimated_amount=body.estimated_value.value if body.estimated_value else None,
@@ -476,7 +484,7 @@ async def create_shift_request(
     what = "PPE" if body.kind == "ppe" else body.kind
     await notify(
         session, tenant_id=user.tenant_id, site_id=user.site_id, kind="shift_request", severity="info",
-        title=f"{user.name} requests {what}", body=body.note[:140], link="/more/requests",
+        title=f"{user.name} requests {what}", body=body.note[:140], link="/shift/requests",
         section_id=body.section_id, now=now,
     )  # fmt: skip
     record_audit(
@@ -536,11 +544,11 @@ async def escalate_shift_request(
     row.state = "escalated"
     row.escalated_by_name = user.name
     row.escalated_at = now
-    adjusted = " (adjusted by the supervisor)" if row.original else ""
+    adjusted = " (adjusted)" if row.original else ""
     await notify(
         session, tenant_id=user.tenant_id, site_id=user.site_id, kind="shift_request_escalated", severity="info",
         title=f"{user.name} escalated a request{adjusted}", body=row.note[:140],
-        link="/project-control?focus=requests", recipient_role="project_manager", now=now,
+        link="/shift/requests", recipient_role="site_manager", now=now,
     )  # fmt: skip
     record_audit(
         session, at=now, action="shift_request.escalate", tenant_id=user.tenant_id, actor_id=user.id,
@@ -552,14 +560,15 @@ async def escalate_shift_request(
 
 
 def _assert_may_decide(user: AuthUser, row: ShiftRequest, decision: str) -> bool:
-    """True for a management decision. ADD-11: supervisors escalate, reject before escalating, or
-    hand over what was approved; management decides what reached it."""
+    """True for a management decision. ADD-37: whoever holds request.decide (the Site manager) decides
+    directly. A role a site still gives request.escalate only rejects before escalating, or hands over
+    what was approved (ADD-11)."""
     # As INV-21: nobody decides their own request.
     if row.requested_by_id == user.id:
-        raise Problem("FORBIDDEN", "You cannot decide your own request. The Project Manager decides it.")
-    manager = user.role != "supervisor" and "request.decide" in user.permissions
+        raise Problem("FORBIDDEN", "You cannot decide your own request. Another manager decides it.")
+    manager = "request.decide" in user.permissions
     if not manager and decision == "approved":
-        raise Problem("FORBIDDEN", "Escalate the request: the Project Manager approves it.")
+        raise Problem("FORBIDDEN", "Escalate the request: a manager approves it.")
     if row.state in ("rejected", "fulfilled"):
         raise Problem("SEQUENCE_VIOLATION", f"This request is already {row.state}.")
     if decision == "fulfilled":
@@ -567,10 +576,8 @@ def _assert_may_decide(user: AuthUser, row: ShiftRequest, decision: str) -> bool
             raise Problem("SEQUENCE_VIOLATION", "Only an approved request can be marked delivered.")
     elif row.state == "approved":
         raise Problem("SEQUENCE_VIOLATION", "This request is already approved.")
-    elif manager and row.state == "open":
-        raise Problem("SEQUENCE_VIOLATION", "This request is still with the section supervisor.")
     elif not manager and row.state != "open":
-        raise Problem("SEQUENCE_VIOLATION", "This request is with the Project Manager.")
+        raise Problem("SEQUENCE_VIOLATION", "This request is with the Site manager.")
     return manager
 
 
@@ -591,18 +598,19 @@ async def decide_shift_request(
         row.rejected_stage = "management" if manager else "supervisor"
     value = _value(row)
     if body.decision == "approved" and value is not None:
-        # One approval covers both; the cashier still releases the money (INV-17).
-        if "cash.approve" not in user.permissions:
-            raise Problem("FORBIDDEN", "You cannot approve a request with a money value.")
-        row.cash_request_id = await cash.create_approved(
+        # ADD-39: the money goes through the budget like any cash request: approved at once within the
+        # weekly budget, otherwise it waits for the Boss. The cashier still releases it (INV-17).
+        cash_row = await cash.open_request(
             session, user, section_id=row.section_id, requested_by_id=row.requested_by_id,
             requested_by_name=row.requested_by_name, requested_at=row.requested_at,
-            purpose=f"Crew request: {row.note}", value=value, now=now, app=app,
+            purpose=f"Crew request: {row.note}", value=value, category=REQUEST_BUDGET_CATEGORY.get(row.kind, "other"),
+            now=now, app=app,
         )  # fmt: skip
+        row.cash_request_id = cash_row.id
     await notify(
         session, tenant_id=user.tenant_id, site_id=user.site_id, kind="shift_request_decided", severity="info",
         title=f"Your request was {'delivered' if body.decision == 'fulfilled' else body.decision}",
-        body=note or row.note[:140], link="/more/requests", recipient_user_id=row.requested_by_id, now=now,
+        body=note or row.note[:140], link="/shift/requests", recipient_user_id=row.requested_by_id, now=now,
     )  # fmt: skip
     record_audit(
         session, at=now, action=f"shift_request.{body.decision}", tenant_id=user.tenant_id, actor_id=user.id,
@@ -672,7 +680,7 @@ async def create_inspection(
     if defects:
         await notify(
             session, tenant_id=user.tenant_id, site_id=user.site_id, kind="inspection_defects", severity="warning",
-            title=f"{machine.code} failed its pre-start check", body=defects_note or "", link="/more/inspections",
+            title=f"{machine.code} failed its pre-start check", body=defects_note or "", link="/shift/inspections",
             section_id=body.section_id, now=now,
         )  # fmt: skip
     record_audit(
@@ -738,7 +746,7 @@ async def complete_checklist(
         await notify(
             session, tenant_id=user.tenant_id, site_id=user.site_id, kind="checklist_concern", severity="warning",
             title=f"{user.name}: {'PPE missing' if body.ppe_ok is False else f'{failed} safety item(s) answered No'}",
-            body=ppe_missing or "See the checklist.", link="/attendance",
+            body=ppe_missing or "See the checklist.", link="/shift/attendance",
             section_id=await _first_section(session, user.id), now=now,
         )  # fmt: skip
     record_audit(
@@ -844,7 +852,14 @@ async def my_day(session: AsyncSession, user: AuthUser, now: datetime) -> MyDay:
     end_list = await _checklist(session, user.id, shift.id, "end_of_shift") if shift else None
     confirmation = await session.get(AssignmentConfirmation, deployment.id) if deployment else None
 
-    tasks = [Task(key="clock_in", label="Clock in for the shift", done=any(c.kind == "in" for c in clocks))]
+    # ADD-40: unless self clock-in is switched on, the Site manager clocks the worker in and out.
+    self_clock = await flag_enabled(session, EMPLOYEE_SELF_CLOCK, user.tenant_id)
+    tasks = [
+        Task(
+            key="clock_in", label="Clock in for the shift" if self_clock else "Get clocked in by your manager",
+            done=any(c.kind == "in" for c in clocks),
+        )
+    ]  # fmt: skip
     if deployment:
         tasks.append(
             Task(
@@ -888,7 +903,12 @@ async def my_day(session: AsyncSession, user: AuthUser, now: datetime) -> MyDay:
         for t in crew_tasks
     ]  # fmt: skip
     tasks.append(Task(key="end_checklist", label="End-of-shift checklist and handover", done=end_list is not None))
-    tasks.append(Task(key="clock_out", label="Clock out", done=last is not None and last.kind == "out"))
+    tasks.append(
+        Task(
+            key="clock_out", label="Clock out" if self_clock else "Get clocked out by your manager",
+            done=last is not None and last.kind == "out",
+        )
+    )  # fmt: skip
 
     progress = None
     if deployment is not None:
@@ -989,7 +1009,8 @@ async def my_day(session: AsyncSession, user: AuthUser, now: datetime) -> MyDay:
             end_of_shift=checklist_view(end_list) if end_list else None,
         ),
         progress=progress, alerts=alerts, crew_assignment=crew_assignment,
-        shift_started_at=hours.started_at if hours else None,
+        shift_started_at=hours.started_at if hours else None, self_clock=self_clock,
+        task_plan=await task_plan_for(session, deployment.id) if deployment else None,
     )  # fmt: skip
 
 
@@ -1061,7 +1082,7 @@ async def _close_state(session: AsyncSession, user: AuthUser, shift_id: str, sec
             ShiftCloseItem(
                 kind="attendance_unmarked",
                 message=f"Attendance not marked for {len(unmarked)} {people}: {', '.join(unmarked)}",
-                link="/attendance",
+                link="/shift/attendance",
             )
         )
 
@@ -1074,7 +1095,7 @@ async def _close_state(session: AsyncSession, user: AuthUser, shift_id: str, sec
     if open_requests:
         warnings.append(
             ShiftCloseItem(
-                kind="requests_open", message=f"{open_requests} crew request(s) still open", link="/more/requests"
+                kind="requests_open", message=f"{open_requests} crew request(s) still open", link="/shift/requests"
             )
         )
     open_fuel = await count(
@@ -1085,7 +1106,7 @@ async def _close_state(session: AsyncSession, user: AuthUser, shift_id: str, sec
             ShiftCloseItem(
                 kind="fuel_requests_open",
                 message=f"{open_fuel} fuel request(s) not yet received",
-                link="/more/fuel-requests",
+                link="/fuel/requests",
             )
         )
     open_problems = await count(ProblemReport, ProblemReport.section_id == section_id, ProblemReport.status == "open")
@@ -1094,7 +1115,7 @@ async def _close_state(session: AsyncSession, user: AuthUser, shift_id: str, sec
             ShiftCloseItem(
                 kind="problems_open",
                 message=f"{open_problems} problem report(s) still open",
-                link="/more/problem-reports",
+                link="/shift/problem-reports",
             )
         )
     closure = await session.get(ShiftClosure, (shift_id, section_id))
@@ -1120,7 +1141,7 @@ async def close_shift(
     if check.blockers:
         raise Problem("SEQUENCE_VIOLATION", f"Not ready to close: {'; '.join(b.message for b in check.blockers)}.")
     handover_to = (body.handover_to_name or "").strip() or None
-    # ADD-20: a named person takes over (a supervisor, the PM or a boss of this site) and accepts.
+    # ADD-20: a named person takes over (a Site manager or a boss of this site, ADD-37) and accepts.
     taker: User | None = None
     if body.handover_to_id:
         taker = await session.get(User, body.handover_to_id)
@@ -1128,9 +1149,7 @@ async def close_shift(
             taker is None or taker.site_id != user.site_id or taker.deleted_at is not None or not taker.active
             or taker.role not in HANDOVER_ROLES
         ):  # fmt: skip
-            raise Problem(
-                "VALIDATION_ERROR", "Choose who takes over.", [("handover_to_id", "Choose a supervisor or manager")]
-            )
+            raise Problem("VALIDATION_ERROR", "Choose who takes over.", [("handover_to_id", "Choose a manager")])
         if taker.id == user.id:
             raise Problem("VALIDATION_ERROR", "Hand over to someone else.", [("handover_to_id", "Not yourself")])
         handover_to = taker.name
@@ -1177,15 +1196,15 @@ async def close_shift(
     return await close_check(session, user, shift_id, body.section_id)
 
 
-HANDOVER_ROLES = ("supervisor", "project_manager", "boss")
+HANDOVER_ROLES = ("site_manager", "boss")
 
 
 async def accept_handover(
     session: AsyncSession, user: AuthUser, shift_id: str, body: AcceptHandoverRequest, *, now: datetime,
     app: str | None,
 ) -> ShiftCloseCheck:  # fmt: skip
-    """ADD-20: the named person accepts the handover; without a name, a supervisor of the section or
-    the PM does. The person who closed the shift never accepts their own handover."""
+    """ADD-20: the named person accepts the handover; without a name, any Site manager does (ADD-37).
+    The person who closed the shift never accepts their own handover."""
     shift = await session.get(Shift, shift_id)
     if shift is None or shift.site_id != user.site_id:
         raise not_found("Shift")
@@ -1198,8 +1217,8 @@ async def accept_handover(
         if closure.handover_to_id != user.id:
             raise Problem("FORBIDDEN", f"Only {closure.handover_to_name} accepts this handover.")
     else:
-        if user.role not in ("supervisor", "project_manager"):
-            raise Problem("FORBIDDEN", "A supervisor of the section or the Project Manager accepts this handover.")
+        if user.role != "site_manager":
+            raise Problem("FORBIDDEN", "A Site manager accepts this handover.")
         assert_section(user, body.section_id)
         if closure.closed_by_name == user.name:
             raise Problem("FORBIDDEN", "Someone else accepts your handover.")

@@ -5,7 +5,6 @@ import {
   RegisterEquipmentForm,
   SITE_WIDE_ROLES,
   type Equipment,
-  type EquipmentCategory,
   type RegisterEquipmentFormValues,
 } from "@mine360/schemas";
 import {
@@ -24,20 +23,11 @@ import {
   NeedsConnectionButton,
   toast,
 } from "@mine360/ui";
-import { useForm } from "react-hook-form";
+import { EQUIPMENT_CATEGORY_LABELS } from "@mine360/domain";
+import { useForm, useWatch } from "react-hook-form";
 import { useMe } from "../session";
 
-const CATEGORY_LABELS: Record<EquipmentCategory, string> = {
-  excavator: "Excavator",
-  loader: "Loader",
-  tipper: "Tipper truck",
-  dozer: "Dozer",
-  grader: "Grader",
-  water_bowser: "Water bowser",
-  generator: "Generator",
-  pump: "Pump",
-  other: "Other",
-};
+const CATEGORY_LABELS = EQUIPMENT_CATEGORY_LABELS;
 
 export interface RegisterEquipmentDialogProps {
   onClose: () => void;
@@ -56,8 +46,9 @@ export function RegisterEquipmentDialog({ onClose, onCreated }: RegisterEquipmen
   const choices = (sections.data?.items ?? []).filter((s) => siteWide || (me?.section_ids ?? []).includes(s.id));
   const form = useForm<RegisterEquipmentForm, unknown, RegisterEquipmentFormValues>({
     resolver: zodResolver(RegisterEquipmentForm),
-    defaultValues: { code: "", category: "excavator", make_model: "", tank_capacity_l: Number.NaN, section_id: siteWide ? "" : (me?.section_ids[0] ?? "") },
+    defaultValues: { code: "", category: "excavator", make_model: "", tank_capacity_l: Number.NaN, section_id: siteWide ? "" : (me?.section_ids[0] ?? ""), designed_capacity_t: Number.NaN },
   });
+  const category = useWatch({ control: form.control, name: "category" });
   const { errors, isSubmitting } = form.formState;
   const mutation = useCreateEquipmentMutation();
   const submit = useIdempotentSubmit();
@@ -69,6 +60,8 @@ export function RegisterEquipmentDialog({ onClose, onCreated }: RegisterEquipmen
       tank_capacity_l: v.tank_capacity_l,
       section_id: v.section_id,
       ...(v.make_model ? { make_model: v.make_model } : {}),
+      // ADD-50: a tipper's designed carry capacity (one full trip).
+      ...(v.category === "tipper" && v.designed_capacity_t !== undefined && Number.isFinite(v.designed_capacity_t) ? { designed_capacity_t: v.designed_capacity_t } : {}),
     };
     try {
       const machine = await submit.run(body, (idempotencyKey) => mutation.mutateAsync({ body, idempotencyKey }));
@@ -76,7 +69,7 @@ export function RegisterEquipmentDialog({ onClose, onCreated }: RegisterEquipmen
       onCreated?.(machine);
       onClose();
     } catch (error) {
-      applyServerErrors(error, form.setError, { fields: ["code", "category", "make_model", "tank_capacity_l", "section_id"] });
+      applyServerErrors(error, form.setError, { fields: ["code", "category", "make_model", "tank_capacity_l", "section_id", "designed_capacity_t"] });
     }
   });
 
@@ -87,7 +80,7 @@ export function RegisterEquipmentDialog({ onClose, onCreated }: RegisterEquipmen
           <DialogHeader>
             <DialogTitle>Register a machine</DialogTitle>
             <DialogDescription>
-              The machine code is permanent. Operating figures (fuel use, bucket, speed) are added after this. Only the Project Manager changes the tank
+              The machine code is permanent. Operating figures (fuel use, bucket, speed) are added after this. Only a Site manager changes the tank
               size later.
             </DialogDescription>
           </DialogHeader>
@@ -110,6 +103,16 @@ export function RegisterEquipmentDialog({ onClose, onCreated }: RegisterEquipmen
             <FormRow id="eq-tank" label="Tank capacity (L)" error={errors.tank_capacity_l?.message}>
               <Input type="number" step="any" inputMode="decimal" {...fieldAria("eq-tank", errors.tank_capacity_l?.message)} {...form.register("tank_capacity_l", { valueAsNumber: true })} />
             </FormRow>
+            {category === "tipper" ? (
+              <FormRow
+                id="eq-carry"
+                label="Designed load when full (t)"
+                error={errors.designed_capacity_t?.message}
+                hint="Tippers are filled, so one trip at the gate counts as this many tonnes."
+              >
+                <Input type="number" step="any" inputMode="decimal" {...fieldAria("eq-carry", errors.designed_capacity_t?.message, true)} {...form.register("designed_capacity_t", { valueAsNumber: true })} />
+              </FormRow>
+            ) : null}
             <FormRow id="eq-section" label="Section" error={errors.section_id?.message}>
               <NativeSelect {...fieldAria("eq-section", errors.section_id?.message)} {...form.register("section_id")}>
                 {siteWide ? <NativeSelectOption value="">Choose a section</NativeSelectOption> : null}

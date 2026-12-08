@@ -3,9 +3,9 @@ import { failNext, goTo, harareToday, mockStats, personOn, resetMocks, signIn } 
 
 test.describe("resilience (mock mode)", () => {
   test("a double booking is refused on the exact machine (INV-06)", async ({ browser }) => {
-    const { context, page } = await personOn(browser, "supervisor", "09:00");
+    const { context, page } = await personOn(browser, "management", "09:00", "phone");
     await resetMocks(page, "riverbed");
-    await signIn(page, "supervisor");
+    await signIn(page, "farai");
     await page.goto("/deployments/release");
     await page.getByLabel("Excavator").selectOption("eq_ex01");
     await page.getByLabel("Operator").selectOption("usr_tinashe");
@@ -18,7 +18,7 @@ test.describe("resilience (mock mode)", () => {
     await page.getByLabel("Planned finish").fill(`${harareToday()}T18:00`);
     await page.getByLabel("One-way distance (km)").fill("4");
     // Worked out from planned start and finish; idle stays at its 3 h default.
-    await expect(page.getByLabel("Planned working time (h)")).toHaveValue("3 h");
+    await expect(page.getByRole("heading", { level: 1, name: "3", exact: true })).toBeVisible();
     await page.getByLabel("Fuel at release (L)").fill("200");
     const before = await mockStats(page);
     await page.getByRole("button", { name: "Release machine" }).click();
@@ -33,8 +33,8 @@ test.describe("resilience (mock mode)", () => {
   test("a save whose answer is lost is retried with the same key and stored once (INV-09)", async ({ browser }) => {
     const { context, page } = await personOn(browser, "management", "16:00");
     await resetMocks(page, "riverbed");
-    await signIn(page, "pm");
-    await page.goto("/production");
+    await signIn(page, "manager");
+    await page.goto("/production/funnel");
     await page.getByRole("button", { name: "Add record" }).click();
     const form = page.getByRole("form", { name: "Add a material record" });
     await form.getByLabel("Stage").selectOption("processed");
@@ -85,17 +85,18 @@ test.describe("resilience (mock mode)", () => {
     await context.close();
   });
 
-  test("a supervisor cannot open another section's records", async ({ browser }) => {
-    const { context, page } = await personOn(browser, "supervisor", "09:00");
+  test("a Site manager opens every section's records (ADD-37)", async ({ browser }) => {
+    const { context, page } = await personOn(browser, "management", "09:00", "phone");
     await resetMocks(page, "riverbed");
-    await signIn(page, "supervisor");
-    await page.goto("/deployments/dep_ex02"); // South pit; Farai supervises North pit
-    await expect(page.getByText("Outside your sections")).toBeVisible();
-    await expect(page.getByText(/South pit is not one of your sections/)).toBeVisible();
+    await signIn(page, "farai");
+    await page.goto("/deployments/dep_ex02"); // South pit
+    await expect(page.getByRole("heading", { level: 1, name: "Deployment EX 02" })).toBeVisible();
 
-    await page.goto("/attendance");
-    await expect(page.getByRole("heading", { level: 3, name: "Tinashe Dube" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 3, name: "Nomsa Ndlovu" })).toHaveCount(0);
+    await page.goto("/attendance"); // the old Supervisor address opens Shift › Attendance
+    await expect(page).toHaveURL(/\/shift\/attendance$/);
+    const crew = page.getByRole("table", { name: "Crew attendance for this shift" });
+    await expect(crew.getByRole("cell", { name: "Tinashe Dube", exact: true })).toBeVisible();
+    await expect(crew.getByRole("cell", { name: "Nomsa Ndlovu", exact: true })).toBeVisible();
     await context.close();
   });
 });

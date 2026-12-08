@@ -10,6 +10,7 @@ import {
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
 import { harareDate, harareDayBounds } from "../clock";
+import { beyondPlanLitres, cashInPeriod, cashWithinOutside, plannedFuelLitres } from "../executive";
 import { fuelRow } from "../dashboard";
 import { computeEstimates } from "../estimates";
 import { assertSection, canSeeSection } from "../helpers";
@@ -196,7 +197,7 @@ export function financeHandlers(r: Router): HttpHandler[] {
       const inPeriod = (iso: string) => iso >= start && iso < end;
       const records = db.materialRecords.filter((m) => inPeriod(m.occurred_at));
       const recon = reconciliationRows(db, ctx.clock()).filter((row) => row.date >= from && row.date < to);
-      const usd = db.cashRequests.filter((c) => c.amount.currency === "USD" && inPeriod(c.events[0]?.occurred_at ?? ""));
+      const usd = cashInPeriod(db, from, to);
       const sum = (pick: (c: (typeof usd)[number]) => string) => money(usd.reduce((s, c) => s + cents(pick(c)), 0), "USD");
       const machines = new Map<string, { deployments: number; returned: number; cancelled: number }>();
       for (const d of db.deployments.filter((x) => inPeriod(x.planned_start_at))) {
@@ -217,13 +218,15 @@ export function financeHandlers(r: Router): HttpHandler[] {
           return { stage, unit, quantity: matching.length > 0 ? Math.round(matching.reduce((s, m) => s + m.quantity, 0) * 100) / 100 : null };
         }),
         fuel: {
+          planned_l: plannedFuelLitres(db, from, to),
+          beyond_plan_l: beyondPlanLitres(db, from, to),
           issued_l: Math.round(recon.reduce((s, r2) => s + r2.issued_l, 0) * 10) / 10,
           field_recorded_l: Math.round(recon.reduce((s, r2) => s + r2.field_recorded_l, 0) * 10) / 10,
           estimated_l: Math.round(recon.reduce((s, r2) => s + r2.estimated_l, 0) * 10) / 10,
           rows_needing_review: recon.filter((r2) => r2.variance_flag).length,
         },
         cash: {
-          requests: usd.length, requested: sum((c) => c.amount.amount), released: sum((c) => c.released.amount), verified: sum((c) => c.verified.amount),
+          requests: usd.length, requested: sum((c) => c.amount.amount), ...cashWithinOutside(usd), released: sum((c) => c.released.amount), verified: sum((c) => c.verified.amount),
           returned: sum((c) => c.returned.amount), unexplained: sum((c) => c.unexplained.amount),
         },
         equipment: [...machines.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([equipment_code, v]) => ({ equipment_code, ...v })),

@@ -1,7 +1,9 @@
 import type {
   Attendance,
   ClockEvent,
+  ClockEventBatch,
   ClockEventListParams,
+  CreateClockEventBatchRequest,
   CreateClockEventRequest,
   CreateShiftRequest,
   Page,
@@ -16,6 +18,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import {
   createClockEvent,
+  createClockEventBatch,
   createShift,
   getOnDuty,
   getShift,
@@ -125,11 +128,26 @@ export interface CreateClockEventVariables extends IdempotentVariables {
   body: CreateClockEventRequest;
 }
 
+/** Self clock-in (flag employee_self_clock) or a Site manager clocking a worker in/out (ADD-40). */
 export function useCreateClockEventMutation(options?: CommandOptions<ClockEvent, CreateClockEventVariables>) {
   return useCommand(
     ({ body }, idempotencyKey) => createClockEvent(body, { idempotencyKey }),
-    // Attendance rows embed clock_in, so every attendance list may change.
-    (queryClient) => invalidate(queryClient, queryKeys.clockEvents.all(), queryKeys.attendance.all()),
+    // Attendance rows embed clock_in/clock_out and the mark a clock-in sets; the dashboard counts them.
+    (queryClient) =>
+      invalidate(queryClient, queryKeys.clockEvents.all(), queryKeys.attendance.all(), queryKeys.myDay.all(), queryKeys.dashboard.all()),
+    options,
+  );
+}
+
+export interface CreateClockEventBatchVariables extends IdempotentVariables {
+  body: CreateClockEventBatchRequest;
+}
+
+/** ADD-41 "Mark all present": clocks several workers in at once. */
+export function useCreateClockEventBatchMutation(options?: CommandOptions<ClockEventBatch, CreateClockEventBatchVariables>) {
+  return useCommand(
+    ({ body }, idempotencyKey) => createClockEventBatch(body, { idempotencyKey }),
+    (queryClient) => invalidate(queryClient, queryKeys.clockEvents.all(), queryKeys.attendance.all(), queryKeys.dashboard.all()),
     options,
   );
 }

@@ -13,9 +13,26 @@ export interface Screen {
   map?: boolean;
 }
 
-export const SCREENS: Record<AppId, Screen[]> = {
+/** ADD-37: the Supervisor app is retired (a "moved" page), so it has no screens to capture. */
+export type ScreenApp = Exclude<AppId, "supervisor">;
+
+export const SCREENS: Record<ScreenApp, Screen[]> = {
   management: [
     { name: "overview", path: "/" },
+    // ADD-37: the Site manager's shift screens (formerly the Supervisor app).
+    { name: "shift-board", path: "/shift" },
+    { name: "shift-attendance", path: "/shift/attendance" },
+    { name: "shift-crew", path: "/shift/crew" },
+    { name: "shift-checklists", path: "/shift/checklists" },
+    { name: "shift-inspections", path: "/shift/inspections" },
+    { name: "shift-requests", path: "/shift/requests" },
+    { name: "shift-delay-notes", path: "/shift/delay-notes" },
+    { name: "shift-problem-reports", path: "/shift/problem-reports" },
+    { name: "shift-close", path: "/shift/close" },
+    { name: "shift-plan", path: "/shift/plan" },
+    { name: "deployments", path: "/deployments" },
+    { name: "deployment-release", path: "/deployments/release" },
+    { name: "deployment-detail", path: "/deployments/dep_ex01" },
     { name: "live-map", path: "/map", map: true },
     { name: "equipment-register", path: "/equipment/register" },
     { name: "equipment-allocations", path: "/equipment/allocations" },
@@ -26,30 +43,12 @@ export const SCREENS: Record<AppId, Screen[]> = {
     { name: "production", path: "/production" },
     { name: "cash", path: "/cash" },
     { name: "fuel-ledger", path: "/fuel/ledger" },
+    { name: "fuel-machines", path: "/fuel/machines" },
     { name: "fuel-reconciliation", path: "/fuel/reconciliation" },
     { name: "fuel-requests", path: "/fuel/requests" },
     { name: "people", path: "/people" },
     { name: "reports", path: "/reports" },
     { name: "settings", path: "/settings" },
-    { name: "not-found", path: "/this-page-does-not-exist" },
-  ],
-  supervisor: [
-    { name: "shift-board", path: "/" },
-    { name: "attendance", path: "/attendance" },
-    { name: "deployments", path: "/deployments" },
-    { name: "deployment-release", path: "/deployments/release" },
-    // EX 01 in North pit, Farai's section (packages/mocks/src/seed.ts).
-    { name: "deployment-detail", path: "/deployments/dep_ex01" },
-    { name: "cash", path: "/cash" },
-    { name: "map", path: "/map", map: true },
-    { name: "more", path: "/more" },
-    { name: "more-inspections", path: "/more/inspections" },
-    { name: "more-requests", path: "/more/requests" },
-    { name: "more-fuel-requests", path: "/more/fuel-requests" },
-    { name: "more-delay-notes", path: "/more/delay-notes" },
-    { name: "more-problem-reports", path: "/more/problem-reports" },
-    { name: "more-corrections", path: "/more/corrections" },
-    { name: "close-shift", path: "/shift/close" },
     { name: "outbox", path: "/outbox" },
     { name: "not-found", path: "/this-page-does-not-exist" },
   ],
@@ -76,19 +75,17 @@ export const SCREENS: Record<AppId, Screen[]> = {
 };
 
 /** The demo user who belongs in each app (password "demo", mocks only). */
-export const OWNER: Record<AppId, string> = {
-  management: "pm",
-  supervisor: "supervisor",
+export const OWNER: Record<ScreenApp, string> = {
+  management: "manager",
   employee: "employee",
   admin: "admin",
 };
 
 /** A demo user who does NOT belong in each app, to reach its wrong-workspace screen. */
-export const STRANGER: Record<AppId, string> = {
+export const STRANGER: Record<ScreenApp, string> = {
   management: "employee",
-  supervisor: "pm",
-  employee: "pm",
-  admin: "pm",
+  employee: "manager",
+  admin: "manager",
 };
 
 export const THEMES = ["light", "dark"] as const;

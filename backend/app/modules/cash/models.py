@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import DateTime, Enum, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -43,6 +45,11 @@ class CashRequest(Base):
     returned: Mapped[Decimal] = mapped_column(_money())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # ADD-39 (CQ-67): the budget category, the line the request counts against (if any) and the
+    # check made when it was requested (CashBudgetCheck as JSON). Null for requests before budgets.
+    category: Mapped[str | None] = mapped_column(String(16))
+    budget_line_id: Mapped[str | None] = mapped_column(ForeignKey("budget_lines.id"), index=True)
+    budget_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class CashEvent(Base):

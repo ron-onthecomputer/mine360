@@ -1,0 +1,81 @@
+import { ExecutiveSummary, MachineDay, ProblemDetails, ReportSummary } from "@mine360/schemas";
+import { describe, expect, it } from "vitest";
+import { useMockApi } from "./test/harness";
+
+/** Phase 6 of addons-4.md: the same cases as backend/tests/test_executive.py. Seed day 26 Nov. */
+const { call, login } = useMockApi();
+const DAY = "from=2026-11-26&to=2026-11-27";
+const usd = (amount: string) => ({ amount, currency: "USD" });
+
+async function summary(token: string, period = DAY) {
+  return ExecutiveSummary.parse((await call("GET", `/executive/summary?${period}`, { token })).body);
+}
+
+describe("executive summary (ADD-54, ADD-56, ADD-58)", () => {
+  it("keeps planned, issued, field and estimated litres apart and counts fuel beyond the plan", async () => {
+    const day = await summary(await login("boss"));
+
+    expect(day.fuel).toMatchObject({ planned_l: 440, issued_l: 500, field_recorded_l: 40, beyond_plan_l: 150, planned_t_per_l: 2.05, actual_t_per_l: 1.32, baseline_t_per_l: 2 });
+  });
+
+  it("splits cash approved within the budget (System) from cash the Boss approved outside it", async () => {
+    const { cash } = await summary(await login("boss"));
+
+    expect(cash).toMatchObject({ within_plan: usd("200.00"), outside_plan: usd("25.00"), waiting: { count: 2, amount: usd("2545.00") } });
+    // INV-17: each state its own figure, the unexplained balance always there.
+    expect(cash).toMatchObject({ released: usd("200.00"), verified: usd("180.00"), returned: usd("20.00"), unexplained: usd("0.00") });
+    expect(cash.categories.find((c) => c.category === "fuel")).toEqual({ category: "fuel", budget: usd("2000.00"), within_plan: usd("0.00"), outside_plan: usd("0.00"), waiting: usd("2500.00") });
+    expect(cash.categories.find((c) => c.category === "transport")).toMatchObject({ budget: null, outside_plan: usd("25.00") });
+  });
+
+  it("shows every stage per section, the plan and the trip estimate apart (INV-11, INV-16)", async () => {
+    const { output } = await summary(await login("boss"));
+
+    expect(output.expected_t).toMatchObject({ kind: "expected", value: 900 });
+    expect(output.expected_gold_g).toMatchObject({ kind: "expected", value: 60 });
+    expect(output.stockpile_t).toMatchObject({ kind: "count_estimate", value: 659.88 });
+    expect(output.stages.find((s) => s.stage === "loaded_to_tipper")?.quantity).toBeNull();
+    expect(output.stages.find((s) => s.stage === "gold_recovered")).toEqual({ stage: "gold_recovered", unit: "g", quantity: 36 });
+    expect(output.by_section.map((s) => s.section)).toEqual(["North pit", "Wash plant", "Not assigned to a section"]);
+    expect(output.by_section[0]?.stages.find((s) => s.stage === "excavated")?.quantity).toBe(520);
+  });
+
+  it("counts problems by section and what waits for the Boss", async () => {
+    const day = await summary(await login("boss"));
+
+    expect(day.problems).toEqual([{ section: { id: "sec_north", name: "North pit" }, open: 1, critical_open: 0, resolved: 0 }]);
+    expect(day.decisions).toEqual({ budget_lines: 1, cash_requests: 2, fuel_requests: 1 });
+    expect(day.attendance).toEqual({ present: 6, late: 1, absent: 1, leave: 0 });
+  });
+
+  it("is for the Boss only, and checks the period", async () => {
+    const boss = await login("boss");
+    const manager = await login("manager");
+
+    expect((await call("GET", `/executive/summary?${DAY}`, { token: manager })).status).toBe(403);
+    const empty = await call("GET", "/executive/summary?from=2026-11-26&to=2026-11-26", { token: boss });
+    expect(ProblemDetails.parse(empty.body).errors).toEqual([{ field: "to", message: "Must be after from" }]);
+  });
+
+  it("extends the period report with the plan and the budget (ADD-56, ADD-58)", async () => {
+    const report = ReportSummary.parse((await call("GET", `/reports/summary?${DAY}`, { token: await login("boss") })).body);
+
+    expect(report.fuel).toMatchObject({ planned_l: 440, beyond_plan_l: 150 });
+    expect(report.cash).toMatchObject({ within_plan: usd("200.00"), outside_plan: usd("25.00") });
+  });
+});
+
+describe("machine responsibility (ADD-55)", () => {
+  it("names who ran each machine, from the release or the crew list, and says when nobody is recorded", async () => {
+    const day = MachineDay.parse((await call("GET", "/executive/machines?date=2026-11-26", { token: await login("boss") })).body);
+    const row = (code: string) => day.rows.find((r) => r.equipment.code === code);
+
+    expect(row("EX 01")).toMatchObject({
+      people: [{ name: "Tinashe Dube", source: "release" }], hours_worked: 4.8, fuel_issued_l: 100, fuel_planned_l: 110, expected_t: 576, measured_t: 520,
+    });
+    expect(row("TT 01")?.people).toEqual([{ id: "usr_kuda", name: "Kudakwashe Marufu", source: "crew_list" }]);
+    expect(row("TT 02")).toMatchObject({ used: true, people: [] });
+    expect(row("WP 01")).toMatchObject({ equipment: { category: "wash_plant" }, plant_fed_t: 520 });
+    expect(row("GEN 01")).toMatchObject({ used: false, fuel_planned_l: 20 });
+  });
+});

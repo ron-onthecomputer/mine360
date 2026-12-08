@@ -91,7 +91,7 @@ describe("problemMessage", () => {
   it("explains permission answers in plain words (INV-20)", () => {
     expect(problemMessage(problem("SECTION_FORBIDDEN", 403, "South pit is not one of your sections."))).toEqual({
       title: "Outside your sections",
-      detail: "South pit is not one of your sections. Ask that section's supervisor or the Project Manager.",
+      detail: "South pit is not one of your sections. Ask a Site manager.",
       retryable: false,
     });
     expect(problemMessage(problem("FORBIDDEN", 403))).toMatchObject({ title: "Your role cannot do this", retryable: false });

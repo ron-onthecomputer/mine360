@@ -98,7 +98,8 @@ EVENT_LABELS = {
     "cancelled": "Cancelled",
 }  # fmt: skip
 STAGE_LABELS = {
-    "excavated": "Excavated", "delivered": "Delivered", "plant_fed": "Plant fed", "processed": "Processed",
+    "excavated": "Excavated", "loaded_to_tipper": "Loaded to tippers", "stockpiled": "Stockpiled",
+    "plant_fed": "Plant fed", "processed": "Processed",
     "gold_recovered": "Gold recovered",
 }  # fmt: skip
 
@@ -174,7 +175,8 @@ def _can_see(user: AuthUser, row: Correction) -> bool:
         return True
     if not user.has("correction.decide"):
         return False
-    return row.section_id is None or user.role != "supervisor" or can_see_section(user, row.section_id)
+    # Site-wide deciders (ADD-37: the Site manager) see every section; anyone else only their own.
+    return row.section_id is None or can_see_section(user, row.section_id)
 
 
 async def list_corrections(
@@ -189,7 +191,7 @@ async def list_corrections(
     statement = select(Correction).where(Correction.site_id == user.site_id)
     if not user.has("correction.decide"):
         statement = statement.where(Correction.requested_by_id == user.id)
-    elif user.role == "supervisor":
+    elif not user.site_wide:
         statement = statement.where(
             (Correction.requested_by_id == user.id)
             | Correction.section_id.is_(None)
@@ -270,7 +272,7 @@ async def decide_correction(
     ).scalar_one_or_none()
     if row is None:
         raise not_found("Correction")
-    if row.section_id and user.role == "supervisor":
+    if row.section_id:
         assert_section(user, row.section_id)
     # INV-21: a requester cannot approve (or reject) their own request.
     if row.requested_by_id == user.id:

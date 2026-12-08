@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Id, IsoDateTime, Money, PageParams } from "./common";
 import { EquipmentRef } from "./deployments";
 import { PersonRef } from "./attendance";
+import { FuelPlanCheck } from "./planning";
 
 /* ------------------------------------------------------------------------------------------ */
 /* Fuel requests (SCP-10)                                                                      */
@@ -42,6 +43,9 @@ export const FuelRequest = z.object({
       lasts_assumptions: z.array(z.string()),
     })
     .nullish(),
+  // CONTRACT-PROPOSAL (CQ-68): ADD-58 the check against the machine's fuel plan for the day. Within
+  // it the System approves at once; beyond it the Boss decides.
+  plan_check: FuelPlanCheck.nullish(),
 });
 export type FuelRequest = z.infer<typeof FuelRequest>;
 

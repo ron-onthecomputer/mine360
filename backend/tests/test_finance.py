@@ -65,23 +65,24 @@ async def test_a_fuel_issue_estimates_the_next_refill_and_the_output(
     assert "Assumes the tank held only" in guessed.json()["issue_estimate"]["assumptions"][0]
 
 
-async def test_the_supervisor_sees_each_machines_fuel_today(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """ADD-27: issued, received, field-recorded and the estimate stay separate (INV-18)."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_a_site_manager_sees_each_machines_fuel_today(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """ADD-27: issued, received, field-recorded and the estimate stay separate (INV-18). ADD-37: site-wide;
+    section_id narrows it."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     rows = (await client.get("/api/v1/fuel/machines", headers=farai.headers)).json()
     south = await client.get("/api/v1/fuel/machines", params={"section_id": "sec_south"}, headers=farai.headers)
 
     by_code = {r["equipment_code"]: r for r in rows}
-    assert set(by_code) == {"EX 01", "FL 01", "TT 01", "TT 02"}  # North pit only
+    assert {"EX 01", "FL 01", "TT 01", "TT 02", "EX 02", "TT 03"} <= set(by_code)
     assert by_code["TT 02"]["issued_l"] == 55
     assert by_code["TT 02"]["issues_today"][0]["recorded_by_name"]
     assert by_code["EX 01"]["fuel_type"] == "diesel"
-    assert south.json()["code"] == "SECTION_FORBIDDEN"
+    assert {r["equipment_code"] for r in south.json()} == {"EX 02", "TT 03"}
 
 
 async def test_an_invoice_is_uploaded_like_a_receipt(client: AsyncClient, riverbed: AsyncSession) -> None:
     """ADD-28: receipt or invoice, PDF or photo, checked by content."""
-    tatenda = await demo_sign_in(client, "pm")
+    tatenda = await demo_sign_in(client, "manager")
     pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
     sent = await client.post(
         "/api/v1/cash-requests/cr_south_welding/receipts",
@@ -105,9 +106,9 @@ async def test_costs_are_recorded_by_management_and_corrected_not_edited(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     """ADD-29: hire names the machine or supplier; a correction changes the amount on read (INV-21)."""
-    tatenda = await demo_sign_in(client, "pm")
+    tatenda = await demo_sign_in(client, "manager")
     simba = await demo_sign_in(client, "boss")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    chipo = await demo_sign_in(client, "storekeeper")
 
     hire = await post(
         client, tatenda, "/costs", {"date": TODAY, "category": "hire", "description": "Bowser", "amount": usd("90.00")}
@@ -119,7 +120,7 @@ async def test_costs_are_recorded_by_management_and_corrected_not_edited(
         {"date": TODAY, "category": "wages", "description": "Overtime", "amount": usd("80.00")},
     )
     by_supervisor = await post(
-        client, farai, "/costs", {"date": TODAY, "category": "other", "description": "x", "amount": usd("1.00")}
+        client, chipo, "/costs", {"date": TODAY, "category": "other", "description": "x", "amount": usd("1.00")}
     )
     cost_id = wages.json()["id"]
     await post(
@@ -148,7 +149,7 @@ async def test_costs_are_recorded_by_management_and_corrected_not_edited(
 
 async def test_profit_and_loss_counts_cash_once(client: AsyncClient, riverbed: AsyncSession) -> None:
     """ADD-30: gold sold against each cost; cash that paid a recorded cost is not counted twice."""
-    tatenda = await demo_sign_in(client, "pm")
+    tatenda = await demo_sign_in(client, "manager")
     period = {"from": YESTERDAY, "to": TOMORROW}
 
     before = (await client.get("/api/v1/reports/pnl", params=period, headers=tatenda.headers)).json()
@@ -186,7 +187,8 @@ async def test_the_period_report_keeps_everything_separate(client: AsyncClient, 
 
     assert [s["stage"] for s in report["production"]] == [
         "excavated",
-        "delivered",
+        "loaded_to_tipper",
+        "stockpiled",
         "plant_fed",
         "processed",
         "gold_recovered",

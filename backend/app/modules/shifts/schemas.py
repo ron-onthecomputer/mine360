@@ -94,16 +94,20 @@ class OnDutyRow(BaseModel):
 
 
 class ClockEventOut(BaseModel):
+    """CONTRACT-PROPOSAL (CQ-66): a Site manager's clock event (method "supervisor") has no location
+    and names the manager in recorded_by_name (ADD-40)."""
+
     id: str
     employee_id: str
     kind: Literal["in", "out"]
     occurred_at: UtcDateTime
     recorded_at: UtcDateTime
-    lat: Latitude
-    lon: Longitude
-    accuracy_m: Annotated[float, Field(ge=0)]
-    inside_site: bool
+    lat: Latitude | None
+    lon: Longitude | None
+    accuracy_m: Annotated[float, Field(ge=0)] | None
+    inside_site: bool | None
     method: Literal["app", "supervisor"]
+    recorded_by_name: str | None = None
 
 
 class AttendanceOut(BaseModel):
@@ -116,6 +120,9 @@ class AttendanceOut(BaseModel):
     marked_by_name: str | None = None
     marked_at: UtcDateTime | None = None
     clock_in: ClockEventOut | None = None
+    # CONTRACT-PROPOSAL (CQ-66): ADD-41 the last clock-out of the day and the worker's job.
+    clock_out: ClockEventOut | None = None
+    job: str | None = None
     mismatch: str | None = None
 
 
@@ -125,7 +132,24 @@ class UpdateAttendanceRequest(BaseModel):
 
 
 class CreateClockEventRequest(BaseModel):
+    """Self clock-in sends the phone's location (flag employee_self_clock). CONTRACT-PROPOSAL (CQ-66):
+    a Site manager sends employee_id (and optionally occurred_at) instead, with no location (ADD-40)."""
+
     kind: Literal["in", "out"]
-    lat: Latitude
-    lon: Longitude
-    accuracy_m: Annotated[float, Field(ge=0)]
+    lat: Latitude | None = None
+    lon: Longitude | None = None
+    accuracy_m: Annotated[float, Field(ge=0)] | None = None
+    employee_id: str | None = None
+    occurred_at: UtcDateTime | None = None
+
+
+class CreateClockEventBatchRequest(BaseModel):
+    """CONTRACT-PROPOSAL (CQ-66): ADD-41 "Mark all present", all or nothing."""
+
+    kind: Literal["in", "out"]
+    employee_ids: Annotated[list[str], Field(min_length=1, max_length=200)]
+    occurred_at: UtcDateTime | None = None
+
+
+class ClockEventBatchOut(BaseModel):
+    items: list[ClockEventOut]

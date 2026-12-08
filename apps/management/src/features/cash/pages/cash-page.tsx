@@ -37,12 +37,14 @@ import { BanknoteIcon, CircleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useSearchParams } from "react-router";
+import { BudgetCheckNote, CategoryChip } from "../components/budget-check";
 import { CostsPanel, GoldSalesPanel } from "../components/costs-income";
 import { ReceiptReview } from "../components/receipt-review";
+import { MyCashPanel } from "../components/my-cash";
 import { ReturnBalance } from "../components/return-balance";
 
 const STATE_LABELS: Record<CashRequestState, string> = {
-  requested: "Requested — waiting for approval",
+  requested: "Requested — waiting for the Boss",
   approved: "Approved — waiting for release",
   rejected: "Rejected",
   released: "Released — no receipts yet",
@@ -160,10 +162,14 @@ function CashRequestItem({ request, sectionName, highlighted }: { request: CashR
             {sectionName} · {request.requested_by_name}
           </p>
         </div>
-        <Badge variant="outline" data-state={request.state} className={STATUS_CHIP_CLASS}>
-          {STATE_LABELS[request.state]}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <CategoryChip request={request} />
+          <Badge variant="outline" data-state={request.state} className={STATUS_CHIP_CLASS}>
+            {STATE_LABELS[request.state]}
+          </Badge>
+        </div>
       </div>
+      <BudgetCheckNote request={request} />
       {/* INV-17: request, release, verified receipts, returned and unexplained are distinct figures. */}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-5">
         {(
@@ -213,6 +219,7 @@ function CashRequestItem({ request, sectionName, highlighted }: { request: CashR
         <div className="flex flex-wrap gap-2">
           {request.state === "requested" ? (
             <RequirePermission perm="cash.approve">
+              {/* ADD-39: only cash over (or without) an approved budget waits here, for the Boss. */}
               {ownRequest ? (
                 <p className="text-sm text-muted-foreground">You made this request: someone else approves it.</p>
               ) : (
@@ -278,7 +285,13 @@ export function CashPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Cash" description="Requests, approvals, releases, receipts, verification and returned balances — each kept separate." />
+      <PageHeader
+        title="Cash"
+        description="Requests, approvals, releases, receipts, verification and returned balances — each kept separate. Cash within the weekly budget is approved at once; over it, the Boss decides."
+      />
+      <RequirePermission perm={["cash.request", "receipt.upload"]}>
+        <MyCashPanel />
+      </RequirePermission>
       <div className="flex flex-col gap-1">
         <label htmlFor="cash-filter" className="text-sm font-semibold">
           Show

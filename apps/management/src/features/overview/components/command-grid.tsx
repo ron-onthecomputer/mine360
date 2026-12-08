@@ -60,7 +60,7 @@ export function CommandGrid({ summary, hours, onHoursChange, map, alerts }: Comm
         description={
           <>
             Target (whole shift): <span className="tabular font-medium text-foreground">{formatQty(production.target_t, "t") ?? "No target set"}</span>
-            {" · "}Expected by supervisors at release:{" "}
+            {" · "}Expected by managers at release:{" "}
             <span className="tabular font-medium text-foreground">{formatQty(production.supervisor_expected_t, "t") ?? "Not recorded"}</span>
           </>
         }

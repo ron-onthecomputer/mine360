@@ -35,7 +35,7 @@ async def _note_count(session: AsyncSession, user_id: str) -> int:
 
 
 async def test_mutating_requests_need_the_header(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
 
     response = await client.post(NOTES, json={"text": "a"}, headers=session.headers)
 
@@ -47,7 +47,7 @@ async def test_mutating_requests_need_the_header(client: AsyncClient, world: Wor
 async def test_same_key_and_body_replays_without_a_second_write(
     client: AsyncClient, world: World, db_session: AsyncSession
 ) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     headers = {**session.headers, **idem("key-1")}
 
     first = await client.post(NOTES, json={"text": "pump down", "fail": False}, headers=headers)
@@ -61,11 +61,11 @@ async def test_same_key_and_body_replays_without_a_second_write(
     assert again.status_code == 201
     assert again.json() == first.json()
     assert again.headers["idempotent-replayed"] == "true"
-    assert await _note_count(db_session, world.user("supervisor").id) == 1
+    assert await _note_count(db_session, world.user("farai").id) == 1
 
 
 async def test_same_key_with_a_different_body_is_rejected(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     headers = {**session.headers, **idem("key-2")}
     await client.post(NOTES, json={"text": "one"}, headers=headers)
 
@@ -78,7 +78,7 @@ async def test_same_key_with_a_different_body_is_rejected(client: AsyncClient, w
 async def test_a_rejected_submission_is_not_stored_and_can_be_fixed_and_resent(
     client: AsyncClient, world: World, db_session: AsyncSession
 ) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     headers = {**session.headers, **idem("key-3")}
 
     rejected = await client.post(NOTES, json={"text": "x", "fail": True}, headers=headers)
@@ -87,12 +87,12 @@ async def test_a_rejected_submission_is_not_stored_and_can_be_fixed_and_resent(
     assert rejected.status_code == 422
     assert fixed.status_code == 201
     assert "idempotent-replayed" not in fixed.headers
-    assert await _note_count(db_session, world.user("supervisor").id) == 1
+    assert await _note_count(db_session, world.user("farai").id) == 1
 
 
 async def test_keys_are_scoped_per_user(client: AsyncClient, world: World) -> None:
-    farai = await sign_in(client, world.user("supervisor"))
-    blessing = await sign_in(client, world.user("supervisor_south"))
+    farai = await sign_in(client, world.user("farai"))
+    blessing = await sign_in(client, world.user("blessing"))
 
     one = await client.post(NOTES, json={"text": "n"}, headers={**farai.headers, **idem("shared")})
     two = await client.post(NOTES, json={"text": "n"}, headers={**blessing.headers, **idem("shared")})
@@ -103,11 +103,11 @@ async def test_keys_are_scoped_per_user(client: AsyncClient, world: World) -> No
 
 
 async def test_keys_expire_after_the_ttl(client: AsyncClient, world: World, clock: FixedClock) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     first = await client.post(NOTES, json={"text": "n"}, headers={**session.headers, **idem("old")})
 
     clock.advance(timedelta(days=30))
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     later = await client.post(NOTES, json={"text": "n"}, headers={**session.headers, **idem("old")})
 
     assert later.status_code == 201
@@ -117,10 +117,10 @@ async def test_keys_expire_after_the_ttl(client: AsyncClient, world: World, cloc
 async def test_purge_removes_only_expired_keys(
     client: AsyncClient, world: World, clock: FixedClock, db_session: AsyncSession
 ) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     await client.post(NOTES, json={"text": "old"}, headers={**session.headers, **idem("old")})
     clock.advance(timedelta(days=29))
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
     await client.post(NOTES, json={"text": "new"}, headers={**session.headers, **idem("new")})
     clock.advance(timedelta(days=1))
 
@@ -198,7 +198,7 @@ async def test_concurrent_retries_with_one_key_write_once(
     app = create_app(settings, clock=clock, database=Database(engine=engine))
     app.include_router(support_router)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as http:
-        session = await sign_in(http, committed.user("supervisor"))
+        session = await sign_in(http, committed.user("farai"))
         headers = {**session.headers, **idem("race")}
 
         responses = await asyncio.gather(*(http.post(NOTES, json={"text": "race"}, headers=headers) for _ in range(5)))
@@ -207,4 +207,4 @@ async def test_concurrent_retries_with_one_key_write_once(
     assert len({r.json()["id"] for r in responses}) == 1
     assert sum(1 for r in responses if r.headers.get("idempotent-replayed") == "true") == 4
     async with AsyncSession(engine) as check:
-        assert await _note_count(check, committed.user("supervisor").id) == 1
+        assert await _note_count(check, committed.user("farai").id) == 1

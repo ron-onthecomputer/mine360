@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { Id, IsoDateTime, Money, PageParams, PeriodParams } from "./common";
 
-export const MATERIAL_STAGES = ["excavated", "delivered", "plant_fed", "processed", "gold_recovered"] as const;
+// CONTRACT-PROPOSAL (CQ-69): ADD-45 excavated → loaded to tipper → stockpiled (on a pile) → fed to the
+// wash plant (from a pile) → processed → gold. "delivered" became "stockpiled".
+export const MATERIAL_STAGES = ["excavated", "loaded_to_tipper", "stockpiled", "plant_fed", "processed", "gold_recovered"] as const;
 export const MaterialStage = z.enum(MATERIAL_STAGES);
 export type MaterialStage = z.infer<typeof MaterialStage>;
 
@@ -21,6 +23,10 @@ export const MaterialRecord = z.object({
   confirmed_by_name: z.string(),
   occurred_at: IsoDateTime,
   reporting_period: z.string(),
+  // CONTRACT-PROPOSAL (CQ-69): the pile a stockpiled record went to, or a plant_fed record came from.
+  pile: z.object({ id: Id, name: z.string() }).nullish(),
+  // CONTRACT-PROPOSAL (CQ-69): the wash plant entry that recorded it (ADD-47).
+  wash_run_id: Id.nullish(),
 });
 export type MaterialRecord = z.infer<typeof MaterialRecord>;
 
@@ -36,6 +42,8 @@ export const CreateMaterialRecordRequest = z.object({
   linked_from_id: Id.optional(),
   occurred_at: IsoDateTime,
   reporting_period: z.string().min(1),
+  // CONTRACT-PROPOSAL (CQ-69): required for stockpiled and plant_fed (ADD-45).
+  pile_id: Id.optional(),
 });
 export type CreateMaterialRecordRequest = z.infer<typeof CreateMaterialRecordRequest>;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { harareLocalToIso, hoursBetween, isoToHarareLocal } from "./local-time";
-import { releasePreview } from "./preview";
+import { planTonnesPreview, releasePreview } from "./preview";
 
 const ex01 = {
   travel_fuel_l_per_km: 2,
@@ -60,5 +60,12 @@ describe("hoursBetween (planned working time = planned finish − planned start)
     expect(hoursBetween("", "2026-11-26T13:15")).toBeNull();
     expect(hoursBetween("2026-11-26T13:15", "2026-11-26T13:15")).toBeNull();
     expect(hoursBetween("2026-11-26T13:15", "2026-11-26T08:00")).toBeNull();
+  });
+});
+
+describe("planTonnesPreview (ADD-52)", () => {
+  it("multiplies the planned litres by the baseline, and gives no tonnes without a baseline", () => {
+    expect(planTonnesPreview([1500, 500, Number.NaN], 3)).toEqual({ fuel_l: 2000, tonnes: 6000 });
+    expect(planTonnesPreview([100], null)).toEqual({ fuel_l: 100, tonnes: null });
   });
 });

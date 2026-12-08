@@ -1,4 +1,4 @@
-import { filterByPermission, ROLE_LABELS, useMe, useSignOut, WORKSPACES } from "@mine360/auth";
+import { filterByPermission, hasPermission, ROLE_LABELS, useMe, useSignOut, WORKSPACES } from "@mine360/auth";
 import { formatHarare } from "@mine360/domain";
 import { OutboxProvider, OutboxStatusChip, SafetyStopButton, useOutboxSignOutGuard } from "@mine360/offline";
 import type { Me } from "@mine360/schemas";
@@ -27,10 +27,12 @@ function SignedInShell({ me }: { me: Me }) {
       status={<OutboxStatusChip />}
       banner={<OfflineBanner />}
     >
-      {/* SCP-13, ADD-14: the Safety stop is on every page, not only Today. */}
-      <div className="mb-6">
-        <SafetyStopButton />
-      </div>
+      {/* SCP-13, ADD-14: the Safety stop is on every page, not only Today (not the gate guard's counter, ADD-49). */}
+      {hasPermission(me, "field_report.create") ? (
+        <div className="mb-6">
+          <SafetyStopButton />
+        </div>
+      ) : null}
       <Outlet />
       {dialog}
     </FieldShell>

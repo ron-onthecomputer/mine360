@@ -24,7 +24,7 @@ const problemOf = (res: CallResult) => ProblemDetails.parse(res.body);
 
 /** Gives a seeded person without a login a password (as the PM), then signs them in. */
 async function signInAs(userId: string): Promise<string> {
-  const pm = await login("pm");
+  const pm = await login("manager");
   const email = `${userId}@riverbed.example`;
   const patched = await call("PATCH", `/users/${userId}`, { token: pm, body: { email, password: "start-here-1" } });
   expect(patched.status).toBe(200);
@@ -41,24 +41,25 @@ async function closableNorth(token: string) {
 }
 
 describe("shift hours (#40, CQ-55)", () => {
-  it("records the section's actual start once, for the supervisor's own section", async () => {
-    const token = await login("supervisor");
+  it("records the section's actual start once, by a Site manager (ADD-37)", async () => {
+    const token = await login("farai");
+    const employee = await login("employee");
     const started = await call("POST", `/shifts/${shift}/start`, { token, body: { section_id: SEED_IDS.sectionNorth, started_at: at("06:30") } });
     const again = await call("POST", `/shifts/${shift}/start`, { token, body: { section_id: SEED_IDS.sectionNorth, started_at: at("06:31") } });
-    const other = await call("POST", `/shifts/${shift}/start`, { token, body: { section_id: SEED_IDS.sectionSouth, started_at: at("06:30") } });
+    const other = await call("POST", `/shifts/${shift}/start`, { token: employee, body: { section_id: SEED_IDS.sectionSouth, started_at: at("06:30") } });
     const future = await call("POST", `/shifts/${shift}/start`, { token, body: { section_id: SEED_IDS.sectionNorth, started_at: at("23:00") } });
 
-    expect(started.status).toBe(200);
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
     expect(Shift.parse(started.body).section_hours).toEqual([
       { section_id: SEED_IDS.sectionNorth, started_at: at("06:30"), started_by_name: "Farai Ncube", ended_at: null, ended_by_name: null },
     ]);
     expect(again.status).toBe(409);
-    expect(problemOf(other).code).toBe("SECTION_FORBIDDEN");
+    expect(problemOf(other).code).toBe("FORBIDDEN");
     expect(problemOf(future).errors).toEqual([{ field: "started_at", message: "Cannot be in the future" }]);
   });
 
   it("lets the supervisor choose the planned start and finish", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const body = { date: "2026-11-27", kind: "day", section_ids: [SEED_IDS.sectionNorth] };
     const planned = await call("POST", "/shifts", { token, body: { ...body, starts_at: "2026-11-27T03:30:00.000Z", ends_at: "2026-11-27T15:00:00.000Z" } });
     const backwards = await call("POST", "/shifts", {
@@ -74,8 +75,8 @@ describe("shift hours (#40, CQ-55)", () => {
 
 describe("handover (ADD-20, CQ-55)", () => {
   it("records the end, and only the named person accepts the handover, once", async () => {
-    const farai = await login("supervisor");
-    const pm = await login("pm");
+    const farai = await login("farai");
+    const pm = await login("manager");
     await closableNorth(farai);
     await call("POST", `/shifts/${shift}/start`, { token: farai, body: { section_id: SEED_IDS.sectionNorth, started_at: at("06:10") } });
     const close = { section_id: SEED_IDS.sectionNorth, handover_note: "EX 01 parked", handover_to_id: "usr_blessing" };
@@ -102,7 +103,7 @@ describe("handover (ADD-20, CQ-55)", () => {
 
 describe("crew list (#24, CQ-56)", () => {
   it("gives everyone a machine or a job; operators come from the release", async () => {
-    const token = await login("supervisor");
+    const token = await login("farai");
     const url = `/shifts/${shift}/crew`;
     const crew = CrewList.parse((await call("GET", `${url}?section_id=${SEED_IDS.sectionNorth}`, { token })).body);
     const rows = Object.fromEntries(crew.items.map((r) => [r.employee.id, r]));
@@ -122,7 +123,7 @@ describe("crew list (#24, CQ-56)", () => {
   });
 
   it("lets the worker tick their assignment and their tasks (#41, CQ-57)", async () => {
-    const farai = await login("supervisor");
+    const farai = await login("farai");
     const tinashe = await login("employee");
     const takudzwa = await signInAs("usr_takudzwa");
 
@@ -151,7 +152,7 @@ describe("crew list (#24, CQ-56)", () => {
 
 describe("checklists (ADD-18, CQ-58)", () => {
   it("shows every crew member and every No", async () => {
-    const farai = await login("supervisor");
+    const farai = await login("farai");
     const tinashe = await login("employee");
     await call("POST", "/checklists", {
       token: tinashe,
@@ -171,34 +172,34 @@ describe("checklists (ADD-18, CQ-58)", () => {
 
 describe("unconfirmed driver (ADD-19)", () => {
   it("flags nothing while every moving machine has a confirmed driver", async () => {
-    const pm = await login("pm");
+    const pm = await login("manager");
     const d = DashboardSummary.parse((await call("GET", "/dashboard", { token: pm })).body);
     expect(d.attention.filter((a) => a.kind === "unconfirmed_driver")).toEqual([]);
   });
 });
 
 describe("machines (ADD-23, CQ-52)", () => {
-  it("lets supervisors register machines in their own section", async () => {
-    const farai = await login("supervisor");
+  it("lets a Site manager register machines in any section; employees cannot (ADD-23, ADD-37)", async () => {
+    const farai = await login("farai");
     const tinashe = await login("employee");
-    const machine = { code: "tt 04", category: "tipper", tank_capacity_l: 400 };
-    const created = await call<{ code: string; section_id: string }>("POST", "/equipment", { token: farai, body: machine });
-    const duplicate = await call("POST", "/equipment", { token: farai, body: { ...machine, code: "TT 04" } });
+    const machine = { code: "tt 04", category: "tipper", tank_capacity_l: 400, designed_capacity_t: 20 };
+    const created = await call<{ code: string; section_id: string }>("POST", "/equipment", { token: farai, body: { ...machine, section_id: SEED_IDS.sectionNorth } });
+    const duplicate = await call("POST", "/equipment", { token: farai, body: { ...machine, code: "TT 04", section_id: SEED_IDS.sectionNorth } });
     const south = await call("POST", "/equipment", { token: farai, body: { ...machine, code: "TT 05", section_id: SEED_IDS.sectionSouth } });
     const employee = await call("POST", "/equipment", { token: tinashe, body: { ...machine, code: "TT 06" } });
 
     expect(created.status).toBe(201);
     expect([created.body.code, created.body.section_id]).toEqual(["TT 04", SEED_IDS.sectionNorth]);
     expect(problemOf(duplicate).errors).toEqual([{ field: "code", message: "TT 04 is already in the register" }]);
-    expect(problemOf(south).code).toBe("SECTION_FORBIDDEN");
+    expect(south.status).toBe(201);
     expect(employee.status).toBe(403);
   });
 });
 
 describe("corrections (ADD-09, CQ-51)", () => {
   it("names the record and tells the requester it is theirs", async () => {
-    const farai = await login("supervisor");
-    const pm = await login("pm");
+    const farai = await login("farai");
+    const pm = await login("manager");
     const mine = (await call<{ items: { target_label: string; requested_by_me: boolean }[] }>("GET", "/corrections?decision=pending", { token: farai })).body.items;
     const theirs = (await call<{ items: { requested_by_me: boolean }[] }>("GET", "/corrections?decision=pending", { token: pm })).body.items;
     const created = await call<{ target_label: string }>("POST", "/corrections", {

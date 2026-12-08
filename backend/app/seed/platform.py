@@ -82,13 +82,17 @@ async def seed_telematics(session: AsyncSession, clock: SeedClock) -> None:
 
 
 FLAGS: list[tuple[str, str, str, bool, str | None]] = [
+    # ADD-40: off, the Site manager clocks workers in and out. Migration 0017 also creates it (off).
+    ("employee_self_clock", "Self clock-in",
+     "Workers clock themselves in and out on their phones (with location). Off: the Site manager clocks them in.",
+     False, None),
     ("camera_feed_simulated", "Simulated camera feed",
      "Camera observations come from the simulator until the pilot cameras are installed.", True, None),
     ("gps_route_simulator", "Simulated GPS trackers",
      "Machine positions come from the route simulator until hardware trackers are fitted.", True, None),
     ("offline_outbox", "Offline outbox",
      "Problem reports and delay notes queue on the phone when there is no signal.", True, None),
-    ("live_map", "Live map", "Live machine positions on the management and supervisor maps.", True, TENANT),
+    ("live_map", "Live map", "Live machine positions on the management maps.", True, TENANT),
     ("cash_module", "Cash requests", "Cash requests, receipts and returned balances.", True, TENANT),
     ("live_map_kadoma", "Live map", "Live machine positions (trial tenant: off until trackers are fitted).",
      False, KADOMA),
@@ -115,15 +119,16 @@ async def seed_platform(session: AsyncSession, clock: SeedClock) -> None:
     await session.flush()
     for user_id, name, role in [
         ("usr_kad_owner", "Rutendo Chikore", "boss"),
-        ("usr_kad_pm", "Garikai Sithole", "project_manager"),
-        ("usr_kad_sup", "Ropafadzo Moyo", "supervisor"),
+        ("usr_kad_pm", "Garikai Sithole", "site_manager"),
+        ("usr_kad_sup", "Ropafadzo Moyo", "site_manager"),
     ]:
         # No password: these people sign in on their own tenant, not in the Riverbed demo.
         session.add(User(id=user_id, tenant_id=KADOMA, site_id="site_kadoma", name=name, role=role,
                          active=True, created_at=kadoma_created))  # fmt: skip
     flag_day = clock.days_ago(5, "10:00")
     for key, name, description, enabled, tenant_id in FLAGS:
-        session.add(
+        # merge: a migration may already have created the flag (employee_self_clock, 0017).
+        await session.merge(
             FeatureFlag(
                 key=key, name=name, description=description, enabled=enabled,
                 scope="tenant" if tenant_id else "global", tenant_id=tenant_id,

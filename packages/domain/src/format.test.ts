@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatHarare, formatMissing, formatMoney, formatQty, harareToday, timeGap } from "./format";
+import { formatDateRange, formatDuration, formatHarare, formatMissing, formatMoney, formatQty, harareToday, timeGap } from "./format";
 
 const NBSP = " ";
 
@@ -60,5 +60,13 @@ describe("formatDuration and timeGap", () => {
     expect(timeGap("2026-11-26T05:00:00Z", "2026-11-26T05:18:00Z")).toEqual({ minutes: 18, label: "18 min", negative: false });
     expect(timeGap("2026-11-26T11:15:00Z", "2026-11-26T11:05:00Z")?.negative).toBe(true);
     expect(timeGap(null, "2026-11-26T05:18:00Z")).toBeNull();
+  });
+});
+
+describe("formatDateRange (ADD-38)", () => {
+  it("names the month once when it does not change", () => {
+    expect(formatDateRange("2026-12-07", "2026-12-13")).toBe("7–13 Dec");
+    expect(formatDateRange("2026-11-30", "2026-12-06")).toBe("30 Nov–6 Dec");
+    expect(formatDateRange("2026-12-28", "2027-01-03")).toBe("28 Dec 2026–3 Jan 2027");
   });
 });

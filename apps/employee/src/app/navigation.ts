@@ -7,6 +7,7 @@ import {
   HistoryIcon,
   MessagesSquareIcon,
   MessageSquareWarningIcon,
+  TruckIcon,
 } from "lucide-react";
 
 /** A navigation entry with the permission it needs (hidden without it, INV-20). */
@@ -23,4 +24,6 @@ export const NAV: AppNavItem[] = [
   { to: "/report-problem", label: "Report problem", icon: MessageSquareWarningIcon, permission: "field_report.create" },
   { to: "/history", label: "History", icon: HistoryIcon, permission: "clock.self" },
   { to: "/chat", label: "Site chat", icon: MessagesSquareIcon, permission: "chat.use" },
+  // ADD-49: the gate guard's own home, under its own permission (no worker screens).
+  { to: "/trips", label: "Trip counter", icon: TruckIcon, permission: "trip.count" },
 ];

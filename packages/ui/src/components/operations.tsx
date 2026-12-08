@@ -445,7 +445,7 @@ export function ShiftRequestCard({
       ) : null}
       {request.escalated_by_name && request.escalated_at ? (
         <p className="text-sm text-muted-foreground">
-          Sent to the Project Manager by {request.escalated_by_name} ·{" "}
+          Sent to management by {request.escalated_by_name} ·{" "}
           {formatHarare(request.escalated_at)}
         </p>
       ) : null}
@@ -454,7 +454,7 @@ export function ShiftRequestCard({
           {SHIFT_REQUEST_STATE_LABELS[request.state]} by{" "}
           {request.decided_by_name}
           {request.rejected_stage === "supervisor"
-            ? " (section supervisor)"
+            ? " (before escalation)"
             : request.rejected_stage === "management"
               ? " (management)"
               : ""}

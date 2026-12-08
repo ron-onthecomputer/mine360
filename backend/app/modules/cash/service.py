@@ -15,12 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit
 from app.core.auth import AuthUser
+from app.core.clock import local_date
 from app.core.errors import FieldError, Problem, not_found
 from app.core.ids import new_id
 from app.core.money import Money, money
 from app.core.pagination import PageParams, paginate
 from app.core.scope import assert_section, can_see_section
 from app.core.storage import LocalStorage, sniff
+from app.modules.budget import service as budget
+from app.modules.budget.schemas import CashBudgetCheck
 from app.modules.cash.models import CashEvent, CashRequest, Receipt
 from app.modules.cash.schemas import (
     CashActionRequest,
@@ -30,8 +33,11 @@ from app.modules.cash.schemas import (
     ReceiptDecisionRequest,
     ReceiptOut,
 )
+from app.modules.notifications.service import notify
 
 MAX_RECEIPT_BYTES = 5_000_000
+# ADD-39: the actor of an approval within budget.
+SYSTEM_ACTOR = "system"
 UrlFor = Callable[[str], str]
 
 
@@ -113,6 +119,8 @@ async def request_view(session: AsyncSession, row: CashRequest, url_for: UrlFor)
             for e in events
         ],
         receipts=[receipt_view(r, url_for) for r in receipts],
+        category=row.category,
+        budget_check=CashBudgetCheck.model_validate(row.budget_check) if row.budget_check else None,
     )
 
 
@@ -140,15 +148,17 @@ async def find_cash(session: AsyncSession, user: AuthUser, request_id: str, *, l
 
 
 async def _add_event(
-    session: AsyncSession, row: CashRequest, kind: str, user: AuthUser, now: datetime, amount: Decimal | None,
+    session: AsyncSession, row: CashRequest, kind: str, user: AuthUser | None, now: datetime, amount: Decimal | None,
     note: str | None = None,
 ) -> None:  # fmt: skip
+    """An event by a person, or by the System (user None: an approval within budget, ADD-39)."""
     count = len((await _children(session, row.id))[0])
     session.add(
         CashEvent(
             id=new_id(), cash_request_id=row.id, kind=kind, amount=amount,
             currency=row.currency if amount is not None else None,
-            actor_id=user.id, actor_name=user.name, occurred_at=now, note=(note or "").strip() or None, position=count,
+            actor_id=user.id if user else SYSTEM_ACTOR, actor_name=user.name if user else "System", occurred_at=now,
+            note=(note or "").strip() or None, position=count,
         )
     )  # fmt: skip
     row.last_activity_at = now
@@ -212,30 +222,27 @@ async def create_request(
         raise Problem(
             "VALIDATION_ERROR", "The amount must be more than zero.", [("amount.amount", "Must be more than zero")]
         )
-    row = CashRequest(
-        id=new_id(), tenant_id=user.tenant_id, site_id=user.site_id, section_id=body.section_id,
-        requested_by_id=user.id, requested_by_name=user.name, purpose=body.purpose, amount=body.amount.value,
-        currency=body.amount.currency, state="requested", released=Decimal("0"), returned=Decimal("0"),
-        created_at=now, last_activity_at=now,
+    row = await open_request(
+        session, user, section_id=body.section_id, requested_by_id=user.id, requested_by_name=user.name,
+        requested_at=now, purpose=body.purpose, value=body.amount, category=body.category, now=now, app=app,
     )  # fmt: skip
-    session.add(row)
-    await session.flush()
-    await _add_event(session, row, "requested", user, now, body.amount.value)
-    _audit(session, user, row, "request", now, app, {"amount": _fmt(body.amount.value)})
-    await session.flush()
     return await request_view(session, row, url_for)
 
 
-async def create_approved(
+async def open_request(
     session: AsyncSession, user: AuthUser, *, section_id: str, requested_by_id: str, requested_by_name: str,
-    requested_at: datetime, purpose: str, value: Money, now: datetime, app: str | None,
-) -> str:  # fmt: skip
-    """ADD-11: the cash request behind an approved crew request. The cashier releases it as usual."""
+    requested_at: datetime, purpose: str, value: Money, category: str, now: datetime, app: str | None,
+) -> CashRequest:  # fmt: skip
+    """ADD-39: a cash request with its budget check. Within what remains of the category's approved
+    line it is approved at once by the System (its own event, INV-17, INV-02); otherwise it waits for
+    the Boss, who is told. Also used for the money of an approved crew request (ADD-11)."""
+    check = await budget.check_budget(session, user.site_id, category, value, local_date(now))
     row = CashRequest(
         id=new_id(), tenant_id=user.tenant_id, site_id=user.site_id, section_id=section_id,
-        requested_by_id=requested_by_id, requested_by_name=requested_by_name, purpose=purpose,
-        amount=value.value, currency=value.currency, state="approved", released=Decimal("0"), returned=Decimal("0"),
-        created_at=now, last_activity_at=now,
+        requested_by_id=requested_by_id, requested_by_name=requested_by_name, purpose=purpose.strip(),
+        amount=value.value, currency=value.currency, state="approved" if check.within else "requested",
+        released=Decimal("0"), returned=Decimal("0"), created_at=now, last_activity_at=now, category=category,
+        budget_line_id=check.line_id, budget_check=check.model_dump(mode="json"),
     )  # fmt: skip
     session.add(row)
     await session.flush()
@@ -246,10 +253,21 @@ async def create_approved(
         )
     )  # fmt: skip
     await session.flush()
-    await _add_event(session, row, "approved", user, now, value.value)
-    _audit(session, user, row, "approve", now, app, {"amount": _fmt(value.value), "source": "shift_request"})
+    if check.within:
+        await _add_event(session, row, "approved", None, now, value.value, budget.within_note(check))
+    else:
+        await notify(
+            session, tenant_id=user.tenant_id, site_id=user.site_id, kind="cash_approval_needed", severity="info",
+            title=f"Cash to approve: {value.amount} {value.currency}",
+            body=f"{requested_by_name}: {row.purpose}. {budget.over_note(check, value)}",
+            link=f"/cash?request={row.id}", recipient_role="boss", now=now,
+        )  # fmt: skip
+    _audit(
+        session, user, row, "request", now, app,
+        {"amount": _fmt(value.value), "category": category, "within_budget": check.within},
+    )  # fmt: skip
     await session.flush()
-    return row.id
+    return row
 
 
 def _audit(

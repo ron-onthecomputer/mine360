@@ -47,6 +47,7 @@ def release_body(**overrides: Any) -> dict[str, Any]:
         "fuel_check_method": "Dipstick",
         "departure_alert_after_min": 15,
         "low_fuel_warning_margin_l": 10,
+        "work_area_id": "gf_north_pit",  # ADD-43: graded this morning
         **overrides,
     }
 
@@ -85,7 +86,7 @@ def fields(response: Response) -> list[str]:
 async def test_a_machine_in_an_active_deployment_is_refused_on_the_exact_field(
     client: AsyncClient, late: AsyncSession
 ) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     # FL 01 and TT 01 are booked by the released afternoon deployment.
     response = await post(
@@ -103,7 +104,7 @@ async def test_a_machine_in_an_active_deployment_is_refused_on_the_exact_field(
 async def test_release_books_once_then_refuses_the_machine_and_the_operator(
     client: AsyncClient, late: AsyncSession
 ) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     first = await post(client, farai, "/deployments", release_body())
     second = await post(client, farai, "/deployments", release_body(support_equipment_ids=[]))
@@ -123,7 +124,7 @@ async def test_release_books_once_then_refuses_the_machine_and_the_operator(
 async def test_release_records_a_manual_released_event_with_the_reporter(
     client: AsyncClient, late: AsyncSession
 ) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     deployment = (await post(client, farai, "/deployments", release_body())).json()
 
     events = (await client.get(f"/api/v1/deployments/{deployment['id']}/timeline", headers=farai.headers)).json()
@@ -133,7 +134,7 @@ async def test_release_records_a_manual_released_event_with_the_reporter(
 
 
 async def test_release_validation_names_each_field(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     response = await post(
         client, farai, "/deployments",
@@ -161,7 +162,7 @@ async def test_release_keeps_the_work_area_and_the_supervisors_expected_output(
     client: AsyncClient, late: AsyncSession
 ) -> None:
     """CQ-39: the supervisor's figure is a plan, kept apart from the expected estimate (INV-11)."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     body = (
         await post(client, farai, "/deployments", release_body(work_area_id="gf_north_pit", expected_output_t=400))
@@ -171,18 +172,21 @@ async def test_release_keeps_the_work_area_and_the_supervisors_expected_output(
     assert body["supervisor_expected_t"] == 400
 
 
-async def test_a_supervisor_cannot_release_into_another_section(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_only_managers_release(client: AsyncClient, late: AsyncSession) -> None:
+    """INV-20: an employee or a boss cannot release a machine (ADD-37: Site managers release site-wide)."""
+    tinashe = await demo_sign_in(client, "employee", app="employee")
+    boss = await demo_sign_in(client, "boss")
 
-    response = await post(client, farai, "/deployments", release_body(section_id="sec_south"))
+    employee = await post(client, tinashe, "/deployments", release_body())
+    owner = await post(client, boss, "/deployments", release_body())
 
-    assert response.status_code == 403
-    assert response.json()["code"] == "SECTION_FORBIDDEN"
+    assert (employee.status_code, employee.json()["code"]) == (403, "FORBIDDEN")
+    assert (owner.status_code, owner.json()["code"]) == (403, "FORBIDDEN")
 
 
 async def test_a_retried_release_replays_without_a_second_booking(client: AsyncClient, late: AsyncSession) -> None:
     """INV-09: the same key on a retry of one submission."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     first = await post(client, farai, "/deployments", release_body(), key="release-ex01")
     retry = await post(client, farai, "/deployments", release_body(), key="release-ex01")
@@ -200,7 +204,7 @@ async def test_a_retried_release_replays_without_a_second_booking(client: AsyncC
 
 
 async def test_work_cannot_start_before_departure(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     early = await post(client, farai, "/deployments/dep_fl01/start", {"occurred_at": at("15:00")})
     departed = await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": at("15:00")})
@@ -216,7 +220,7 @@ async def test_work_cannot_start_before_departure(client: AsyncClient, late: Asy
 
 
 async def test_departure_cannot_be_before_release(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     response = await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": at("14:00")})
 
@@ -225,7 +229,7 @@ async def test_departure_cannot_be_before_release(client: AsyncClient, late: Asy
 
 
 async def test_return_cannot_come_before_finish(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": at("15:00")})
     await post(client, farai, "/deployments/dep_fl01/start", {"occurred_at": at("15:10")})
 
@@ -251,7 +255,7 @@ async def test_return_cannot_come_before_finish(client: AsyncClient, late: Async
 
 
 async def test_actions_invalid_for_the_status_are_refused(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     attempts: list[tuple[str, dict[str, Any]]] = [
         ("depart", {"occurred_at": at("15:00")}),
         ("start", {"occurred_at": at("15:00")}),
@@ -266,7 +270,7 @@ async def test_actions_invalid_for_the_status_are_refused(client: AsyncClient, l
 
 async def test_a_pause_must_end_before_finishing(client: AsyncClient, late: AsyncSession) -> None:
     """INV-12 pause with reason and engine state, then finish."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": at("15:00")})
     await post(client, farai, "/deployments/dep_fl01/start", {"occurred_at": at("15:10")})
 
@@ -295,7 +299,7 @@ async def test_a_pause_must_end_before_finishing(client: AsyncClient, late: Asyn
 
 async def test_a_pause_needs_a_reason_and_the_engine_state(client: AsyncClient, late: AsyncSession) -> None:
     """INV-12."""
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     response = await post(client, pm, "/deployments/dep_ex02/pauses", {"reason": "  ", "started_at": at("12:00")})
 
@@ -304,7 +308,7 @@ async def test_a_pause_needs_a_reason_and_the_engine_state(client: AsyncClient, 
 
 
 async def test_times_in_the_future_are_refused(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     response = await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": "2026-11-28T21:40:00Z"})
 
@@ -316,7 +320,7 @@ async def test_times_in_the_future_are_refused(client: AsyncClient, late: AsyncS
 
 
 async def test_finish_needs_a_measurement_or_a_reason(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     none = await post(client, pm, "/deployments/dep_ex02/finish", {"occurred_at": at("16:00")})
     no_method = await post(
@@ -335,7 +339,7 @@ async def test_finish_needs_a_measurement_or_a_reason(client: AsyncClient, late:
 
 
 async def test_a_reason_keeps_the_measured_figure_missing_never_zero(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     finished = await post(
         client, pm, "/deployments/dep_ex02/finish",
@@ -365,7 +369,7 @@ async def test_a_reason_keeps_the_measured_figure_missing_never_zero(client: Asy
 async def test_cancel_needs_a_reason_frees_the_bookings_and_is_refused_after_departure(
     client: AsyncClient, late: AsyncSession
 ) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     no_reason = await post(client, farai, "/deployments/dep_fl01/cancel", {"reason": "  "})
     cancelled = await post(client, farai, "/deployments/dep_fl01/cancel", {"reason": "Loader hydraulic leak"})
@@ -392,7 +396,7 @@ async def test_cancel_needs_a_reason_frees_the_bookings_and_is_refused_after_dep
 
 
 async def test_the_timeline_keeps_every_time_and_every_source(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     events = (await client.get("/api/v1/deployments/dep_ex01/timeline", headers=pm.headers)).json()
 
@@ -415,8 +419,8 @@ async def test_the_timeline_keeps_every_time_and_every_source(client: AsyncClien
 
 
 async def test_a_manual_departure_is_added_beside_a_gps_one_only_once(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": at("15:00")})
 
     twice = await post(client, farai, "/deployments/dep_fl01/depart", {"occurred_at": at("15:05")})
@@ -431,8 +435,8 @@ async def test_a_manual_departure_is_added_beside_a_gps_one_only_once(client: As
 
 
 async def test_list_filters_and_scope(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     tinashe = await demo_sign_in(client, "employee", app="employee")
 
     everything = (await client.get("/api/v1/deployments", headers=pm.headers)).json()["items"]
@@ -440,18 +444,22 @@ async def test_list_filters_and_scope(client: AsyncClient, late: AsyncSession) -
     released = (await client.get("/api/v1/deployments", params={"status": "released"}, headers=pm.headers)).json()
     own = (await client.get("/api/v1/deployments", headers=tinashe.headers)).json()["items"]
     south_filter = await client.get("/api/v1/deployments", params={"section_id": "sec_south"}, headers=farai.headers)
+    employee_south = await client.get(
+        "/api/v1/deployments", params={"section_id": "sec_south"}, headers=tinashe.headers
+    )
     bad_status = await client.get("/api/v1/deployments", params={"status": "flying"}, headers=pm.headers)
 
     assert [d["id"] for d in everything] == ["dep_ex02", "dep_ex01", "dep_fl01"]  # by planned start
-    assert [d["id"] for d in north] == ["dep_ex01", "dep_fl01"]
+    assert [d["id"] for d in north] == ["dep_ex02", "dep_ex01", "dep_fl01"]  # ADD-37: site-wide
     assert [d["id"] for d in released["items"]] == ["dep_fl01"]
     assert [d["id"] for d in own] == ["dep_ex01"]
-    assert south_filter.json()["code"] == "SECTION_FORBIDDEN"
+    assert [d["id"] for d in south_filter.json()["items"]] == ["dep_ex02"]
+    assert employee_south.json()["items"] == []  # employees see only their own deployments
     assert bad_status.status_code == 422
 
 
 async def test_reading_and_acting_outside_your_scope(client: AsyncClient, late: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     tinashe = await demo_sign_in(client, "employee", app="employee")
     boss = await demo_sign_in(client, "boss")
 
@@ -462,8 +470,9 @@ async def test_reading_and_acting_outside_your_scope(client: AsyncClient, late: 
     tinashe_reads_own = await client.get("/api/v1/deployments/dep_ex01", headers=tinashe.headers)
     boss_acts = await post(client, boss, "/deployments/dep_fl01/cancel", {"reason": "No"})
 
-    assert farai_reads_south.json()["code"] == "SECTION_FORBIDDEN"
-    assert farai_acts_south.json()["code"] == "SECTION_FORBIDDEN"
+    # ADD-37: the Site manager works site-wide.
+    assert farai_reads_south.status_code == 200
+    assert farai_acts_south.status_code == 200, farai_acts_south.text
     assert tinashe_reads_other.status_code == 403
     assert tinashe_reads_other.json()["code"] == "FORBIDDEN"
     assert tinashe_reads_own.status_code == 200
@@ -471,7 +480,7 @@ async def test_reading_and_acting_outside_your_scope(client: AsyncClient, late: 
 
 
 async def test_fuel_added_is_an_event_on_the_timeline(client: AsyncClient, late: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     added = await post(client, pm, "/deployments/dep_ex02/fuel-added",
                        {"litres": 25, "occurred_at": at("13:00"), "note": "Bowser run 2"})  # fmt: skip
@@ -504,7 +513,7 @@ async def test_concurrent_releases_of_one_machine_book_it_once(
 ) -> None:
     app = create_app(settings, clock=clock, database=Database(engine=engine))
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as http:
-        farai = await demo_sign_in(http, "supervisor", app="supervisor")
+        farai = await demo_sign_in(http, "farai", app="supervisor")
         responses = await asyncio.gather(
             *(post(http, farai, "/deployments", release_body(support_equipment_ids=[])) for _ in range(4))
         )
@@ -520,7 +529,7 @@ async def test_concurrent_releases_of_one_machine_book_it_once(
 
 async def test_output_is_recorded_later_once(client: AsyncClient, late: AsyncSession) -> None:
     """ADD-08: only a "not yet available" output can be filled in; afterwards it is a correction (INV-21)."""
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     pending = {"status": "not_yet_available", "reason_if_missing": "Weighbridge down"}
     await post(client, pm, "/deployments/dep_ex02/finish", {"occurred_at": at("16:00"), "measurement": pending})
     url = "/deployments/dep_ex02/measurement"
@@ -546,7 +555,7 @@ async def test_release_needs_a_passed_inspection_today(client: AsyncClient, rive
 
     from app.modules.field.models import Inspection
 
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     await riverbed.execute(delete(Inspection).where(Inspection.equipment_id == "eq_ex01"))
 
     none = await post(client, farai, "/deployments", release_body(support_equipment_ids=[]))

@@ -5,10 +5,10 @@ import {
   useConfirmMyCrewAssignmentMutation,
   useIdempotentSubmit,
 } from "@mine360/api-client";
-import { formatHarare } from "@mine360/domain";
+import { EXCAVATOR_TASK_LABELS, formatHarare } from "@mine360/domain";
 import type { MyDay } from "@mine360/schemas";
 import { Badge, EstimateFigure, NeedsConnectionButton, panelClass, SeverityBadge, toast } from "@mine360/ui";
-import { CircleCheckIcon, CircleDashedIcon, ClockIcon, LogInIcon, LogOutIcon } from "lucide-react";
+import { CircleCheckIcon, CircleDashedIcon, ClockIcon, ListChecksIcon, LogInIcon, LogOutIcon } from "lucide-react";
 
 const STATUS = {
   no_shift: { label: "No shift today", icon: ClockIcon, variant: "outline" },
@@ -140,6 +140,28 @@ export function TasksCard({ tasks }: { tasks: MyDay["tasks"] }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** ADD-48: what my machine does when today, as the Site manager planned it. */
+export function TaskPlanCard({ tasks }: { tasks: NonNullable<MyDay["task_plan"]> }) {
+  return (
+    <section aria-labelledby="task-plan-title" className={panelClass("card", "flex flex-col gap-2")}>
+      <h2 id="task-plan-title" className="flex items-center gap-2 text-base font-medium">
+        <ListChecksIcon aria-hidden="true" className="size-5" />
+        My machine's plan
+      </h2>
+      <ol className="flex flex-col gap-1">
+        {tasks.map((t) => (
+          <li key={t.id} className="flex min-h-11 items-center gap-3">
+            <span className="tabular font-semibold">
+              {formatHarare(t.from_at, "time")}–{formatHarare(t.to_at, "time")}
+            </span>
+            <span>{t.kind === "other" ? (t.other_text ?? "Other") : EXCAVATOR_TASK_LABELS[t.kind]}</span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

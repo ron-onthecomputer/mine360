@@ -29,10 +29,10 @@ import type {
   Shift,
 } from "../index";
 
-export const meSupervisor: Me = {
+export const meSiteManager: Me = {
   id: "usr_farai",
   name: "Farai Ncube",
-  role: "supervisor",
+  role: "site_manager",
   permissions: ["deployment.release", "attendance.mark"],
   section_ids: ["sec_north"],
   tenant_id: "ten_riverbed",
@@ -165,6 +165,21 @@ export const clockIn: ClockEvent = {
   method: "app",
 };
 
+/** ADD-40: a Site manager clocked the worker in: no location, Manual (by Farai Ncube). */
+export const managerClockIn: ClockEvent = {
+  id: "clk_2",
+  employee_id: "emp_tinashe",
+  kind: "in",
+  occurred_at: "2026-11-26T04:40:00Z",
+  recorded_at: "2026-11-26T04:41:10Z",
+  lat: null,
+  lon: null,
+  accuracy_m: null,
+  inside_site: null,
+  method: "supervisor",
+  recorded_by_name: "Farai Ncube",
+};
+
 export const attendance: Attendance = {
   employee: { id: "emp_tinashe", name: "Tinashe Dube" },
   shift_id: "shf_2026_11_26",
@@ -272,7 +287,7 @@ export const cashRequest: CashRequest = {
 
 export const materialRecord: MaterialRecord = {
   id: "mr_1",
-  stage: "delivered",
+  stage: "stockpiled",
   quantity: 520,
   unit: "t",
   method: "Weighbridge",

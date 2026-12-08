@@ -1,6 +1,6 @@
 import { formatHarare } from "@mine360/domain";
 import type { ClockEvent, Deployment } from "@mine360/schemas";
-import { Badge, EmptyState, ErrorState, PageHeader, panelClass, Skeleton, StatusBadge } from "@mine360/ui";
+import { Badge, EmptyState, ErrorState, PageHeader, panelClass, Skeleton, SourceBadge, StatusBadge } from "@mine360/ui";
 import { HistoryIcon, LogInIcon, LogOutIcon, MapPinIcon, MapPinOffIcon } from "lucide-react";
 import { harareDateOf, useMyDay } from "../../shared/hooks/use-my-day";
 
@@ -40,20 +40,27 @@ function ClockRow({ event }: { event: ClockEvent }) {
         <span className="tabular-nums">{formatHarare(event.occurred_at, "time")}</span>
       </span>
       <span className="flex flex-wrap items-center gap-2">
-        {event.inside_site ? (
-          <Badge variant="outline">
-            <MapPinIcon aria-hidden="true" />
-            Inside site
-          </Badge>
+        {event.method === "supervisor" ? (
+          // ADD-40: my manager clocked me in; no location is recorded (INV-02: Manual, by them).
+          <SourceBadge source="manual" reportedByName={event.recorded_by_name ?? undefined} />
         ) : (
-          <Badge variant="warning">
-            <MapPinOffIcon aria-hidden="true" />
-            Outside site
-          </Badge>
+          <>
+            {event.inside_site ? (
+              <Badge variant="outline">
+                <MapPinIcon aria-hidden="true" />
+                Inside site
+              </Badge>
+            ) : (
+              <Badge variant="warning">
+                <MapPinOffIcon aria-hidden="true" />
+                Outside site
+              </Badge>
+            )}
+            <span className="text-xs text-muted-foreground">
+              {event.accuracy_m === null ? "" : `±${Math.round(event.accuracy_m)} m · `}your phone
+            </span>
+          </>
         )}
-        <span className="text-xs text-muted-foreground">
-          ±{Math.round(event.accuracy_m)} m · {event.method === "app" ? "your phone" : "by supervisor"}
-        </span>
       </span>
     </li>
   );

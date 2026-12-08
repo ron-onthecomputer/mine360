@@ -24,7 +24,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("Overview", () => {
   it("shows today's figures, each linked to its records, with expected and measured side by side", async () => {
     renderApp("/");
-    await signIn("pm");
+    await signIn("manager");
     const output = await screen.findByRole("region", { name: "Output today" });
     expect(within(output).getByText("Expected")).toBeInTheDocument();
     expect(within(output).getByText("Measured")).toBeInTheDocument();
@@ -43,7 +43,7 @@ describe("Overview", () => {
 
   it("lists today's deployments with the release → departure gap and every departure source", async () => {
     renderApp("/");
-    await signIn("pm");
+    await signIn("manager");
     const panel = await screen.findByRole("region", { name: "Today's deployments" });
     const ex01 = (await within(panel).findByRole("link", { name: "EX 01" })).closest("tr") as HTMLElement;
     await waitFor(() => expect(ex01).toHaveTextContent("Released 07:00 → departed 07:18 · gap 18 min"));
@@ -53,7 +53,7 @@ describe("Overview", () => {
 
   it("shows the latest alerts with links into this app", async () => {
     renderApp("/");
-    await signIn("pm");
+    await signIn("manager");
     const alerts = await screen.findByRole("region", { name: "Latest alerts" });
     const link = await within(alerts).findByRole("link", { name: "EX 02 departure confirmed by GPS only" }).catch(() => null);
     const anyLink = link ?? within(alerts).getAllByRole("link")[0];
@@ -64,7 +64,7 @@ describe("Overview", () => {
 describe("Equipment register", () => {
   it("lists machines and opens one with its operating figures newest first", async () => {
     renderApp("/equipment/register");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "Open EX 01" }));
     const versions = await screen.findByRole("list", { name: "Versions, newest first" });
     const items = within(versions).getAllByRole("listitem");
@@ -75,9 +75,9 @@ describe("Equipment register", () => {
     expect(items[0]).toHaveTextContent(/Working fuel\s*20\s?L\/h/);
   });
 
-  it("shows TANK_MISMATCH as a matter for the Project Manager and does not save", async () => {
+  it("shows TANK_MISMATCH as a matter for a Site manager and does not save", async () => {
     renderApp("/equipment/register?machine=eq_ex01");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "New version" }));
     const form = screen.getByRole("form", { name: "New operating figures for EX 01" });
     const tank = within(form).getByLabelText("Tank capacity (L)");
@@ -86,7 +86,7 @@ describe("Equipment register", () => {
     await user.type(within(form).getByLabelText("Where the figures come from"), "Measured with a dipstick");
     const before = mockApi.runtime.db().profiles.length;
     await user.click(within(form).getByRole("button", { name: "Save new version" }));
-    expect(await within(form).findByText(/the Project Manager must resolve it/)).toBeInTheDocument();
+    expect(await within(form).findByText(/a Site manager must resolve it/)).toBeInTheDocument();
     expect(within(form).getByLabelText("Tank capacity (L)")).toHaveAttribute("aria-invalid", "true");
     expect(within(form).queryByRole("button", { name: /register|machine record/i })).not.toBeInTheDocument();
     expect(mockApi.runtime.db().profiles).toHaveLength(before);
@@ -94,7 +94,7 @@ describe("Equipment register", () => {
 
   it("adds a new version instead of editing the old one", async () => {
     renderApp("/equipment/register?machine=eq_ex01");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "New version" }));
     const form = screen.getByRole("form", { name: "New operating figures for EX 01" });
     const working = within(form).getByLabelText("Working fuel (L/h)");
@@ -123,7 +123,7 @@ describe("Equipment register", () => {
 describe("Allocations", () => {
   it("shows each machine's bookings for the day as bars", async () => {
     renderApp("/equipment/allocations");
-    await signIn("pm");
+    await signIn("manager");
     const tt01 = await screen.findByRole("list", { name: "TT 01 bookings" });
     const bars = within(tt01).getAllByRole("listitem");
     expect(bars.length).toBeGreaterThanOrEqual(2); // support for EX 01 in the morning, then for FL 01
@@ -135,7 +135,7 @@ describe("Allocations", () => {
 describe("Shift work", () => {
   it("shows each time separately with its source, pauses, and expected / camera / measured output", async () => {
     renderApp("/equipment/shift-work");
-    await signIn("pm");
+    await signIn("manager");
     const table = await screen.findByRole("table", { name: /Shift work on/ });
     const ex01 = (await within(table).findByText("EX 01")).closest("tr") as HTMLElement;
     await waitFor(() => expect(ex01).toHaveTextContent("10:30–10:45 Hydraulic hose check (engine off)"));
@@ -153,7 +153,7 @@ describe("Shift work", () => {
   it("opens one deployment from a link and exports CSV with the period and limit first", async () => {
     const downloads = captureDownloads();
     renderApp("/equipment/shift-work?deployment=dep_ex01");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     expect(await screen.findByText("Showing one deployment")).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: /Shift work on/ });
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2)); // header + EX 01
@@ -175,7 +175,7 @@ describe("Reports", () => {
   it("downloads the equipment CSV for a period and shows its first rows (period and limit)", async () => {
     const downloads = captureDownloads();
     renderApp("/equipment/reports");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "Last 7 days" }));
     await user.click(screen.getByRole("button", { name: "Download CSV" }));
     expect(await screen.findByText(/^Downloaded mine360-equipment-/)).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe("Reports", () => {
 
   it("checks the period", async () => {
     renderApp("/equipment/reports");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     const to = await screen.findByLabelText("Last day (included)");
     await user.clear(to);
     await user.type(to, "2020-01-01");

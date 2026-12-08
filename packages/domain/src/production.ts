@@ -3,7 +3,8 @@ import type { MaterialStage, MaterialUnit, ProductionFunnel } from "@mine360/sch
 /** Plain names for each stage. The camera never counts gold, so no stage says "camera" (INV-16). */
 export const STAGE_LABELS: Record<MaterialStage, string> = {
   excavated: "Excavated",
-  delivered: "Delivered to the plant",
+  loaded_to_tipper: "Loaded to tippers",
+  stockpiled: "Stockpiled",
   plant_fed: "Fed to the plant",
   processed: "Processed",
   gold_recovered: "Gold recovered",

@@ -15,6 +15,8 @@ from app.core.logging import get_logger
 from app.core.storage import LocalStorage
 from app.modules.identity.models import Tenant
 from app.seed import operations, platform, riverbed
+from app.seed import planning as planning_seed
+from app.seed import stockpiles as stockpiles_seed
 from app.seed.riverbed import SeedClock
 
 log = get_logger("mine360.seed")
@@ -25,8 +27,10 @@ AREAS: list[tuple[str, Callable[[AsyncSession, SeedClock], Awaitable[None]]]] = 
     ("site", riverbed.seed_site),
     ("equipment_and_shifts", riverbed.seed_equipment_and_shifts),
     ("deployments", riverbed.seed_deployments),
+    ("planning", planning_seed.seed_planning),
     ("fuel", operations.seed_fuel),
     ("cash", operations.seed_cash),
+    ("stockpiles", stockpiles_seed.seed_stockpiles),
     ("production_and_corrections", operations.seed_production),
     ("field_work", operations.seed_field),
     ("crew", operations.seed_crew),

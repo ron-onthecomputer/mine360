@@ -65,7 +65,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(Enum(*ROLES, name="role", native_enum=False, create_constraint=True, length=32))
     job: Mapped[str | None] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(CITEXT)
-    # Optional sign-in name (the demo seed uses the role aliases: "pm", "supervisor", ...).
+    # Optional sign-in name (the demo seed uses aliases: "manager", "farai", ...).
     username: Mapped[str | None] = mapped_column(CITEXT)
     phone: Mapped[str | None] = mapped_column(Text)
     phone_normalized: Mapped[str | None] = mapped_column(String(32))

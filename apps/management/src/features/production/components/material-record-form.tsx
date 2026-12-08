@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { applyServerErrors, useCreateMaterialRecordMutation, useIdempotentSubmit } from "@mine360/api-client";
-import { formatHarare, formatQty, harareLocalToIso, harareNowLocal, harareToday, STAGE_LABELS } from "@mine360/domain";
+import { applyServerErrors, useCreateMaterialRecordMutation, useIdempotentSubmit, useStockpiles } from "@mine360/api-client";
+import { formatHarare, formatQty, harareLocalToIso, harareNowLocal, harareToday, ORE_GRADE_LABEL_TEXT, STAGE_LABELS } from "@mine360/domain";
 import {
   MATERIAL_STAGES,
   MaterialRecordForm,
@@ -23,6 +23,7 @@ const FIELDS: FieldPath<MaterialRecordForm>[] = [
   "linked_from_id",
   "occurred_at",
   "reporting_period",
+  "pile_id",
 ];
 
 const UNIT_LABEL: Record<MaterialUnit, string> = { t: "t", m3: "m³", g: "g" };
@@ -39,7 +40,7 @@ export function MaterialRecordFormView({ records, onDone }: MaterialRecordFormPr
   const form = useForm<MaterialRecordForm, unknown, MaterialRecordFormValues>({
     resolver: zodResolver(MaterialRecordForm),
     defaultValues: {
-      stage: "delivered",
+      stage: "stockpiled",
       quantity: Number.NaN,
       unit: "t",
       method: "",
@@ -49,6 +50,7 @@ export function MaterialRecordFormView({ records, onDone }: MaterialRecordFormPr
       occurred_at: harareNowLocal(),
       reporting_period: harareToday(),
       now: harareNowLocal(),
+      pile_id: "",
     },
   });
   const { errors, isSubmitting } = form.formState;
@@ -61,6 +63,8 @@ export function MaterialRecordFormView({ records, onDone }: MaterialRecordFormPr
   }, [form, stage]);
   const earlier = records.filter((r) => MATERIAL_STAGES.indexOf(r.stage) < MATERIAL_STAGES.indexOf(stage));
 
+  // ADD-45: a stockpiled record names its pile; a plant-fed one the pile it came from.
+  const piles = (useStockpiles({ limit: 100 }).data?.items ?? []).filter((p) => p.active);
   const mutation = useCreateMaterialRecordMutation();
   const submit = useIdempotentSubmit();
   const [message, setMessage] = useState<string | null>(null);
@@ -78,6 +82,7 @@ export function MaterialRecordFormView({ records, onDone }: MaterialRecordFormPr
       ...(v.from_section ? { from_section: v.from_section } : {}),
       ...(v.to_section ? { to_section: v.to_section } : {}),
       ...(v.linked_from_id ? { linked_from_id: v.linked_from_id } : {}),
+      ...(v.pile_id && (v.stage === "stockpiled" || v.stage === "plant_fed") ? { pile_id: v.pile_id } : {}),
     };
     try {
       await submit.run(body, (idempotencyKey) => mutation.mutateAsync({ body, idempotencyKey }));
@@ -116,6 +121,18 @@ export function MaterialRecordFormView({ records, onDone }: MaterialRecordFormPr
           <Input type="datetime-local" {...fieldAria("mr-at", err("occurred_at"), true)} {...form.register("occurred_at")} />
         </FormRow>
       </div>
+      {stage === "stockpiled" || stage === "plant_fed" ? (
+        <FormRow id="mr-pile" label={stage === "stockpiled" ? "Pile it went to" : "Pile it came from"} error={err("pile_id")}>
+          <NativeSelect className="w-full" {...fieldAria("mr-pile", err("pile_id"), true)} {...form.register("pile_id")}>
+            <NativeSelectOption value="">Choose…</NativeSelectOption>
+            {piles.map((p) => (
+              <NativeSelectOption key={p.id} value={p.id}>
+                {p.name} · {ORE_GRADE_LABEL_TEXT[p.grade]}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </FormRow>
+      ) : null}
       <FormRow id="mr-method" label="How it was measured" error={err("method")} hint="e.g. weighbridge tickets, plant feed log, smelt house scale (sealed)">
         <Input {...fieldAria("mr-method", err("method"), true)} {...form.register("method")} />
       </FormRow>

@@ -5,7 +5,7 @@ import type { ProfitAndLoss, ReportSummary } from "@mine360/schemas";
 import { Button, cn, ErrorState, panelClass, Skeleton, useCsvExport, type CsvColumn } from "@mine360/ui";
 import { DownloadIcon, PrinterIcon, TriangleAlertIcon } from "lucide-react";
 
-const STAGE_LABELS = { excavated: "Excavated", delivered: "Delivered", plant_fed: "Plant fed", processed: "Processed", gold_recovered: "Gold recovered" } as const;
+import { STAGE_LABELS } from "@mine360/domain";
 
 interface Row {
   section: string;

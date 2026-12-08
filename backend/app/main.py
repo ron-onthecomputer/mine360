@@ -19,6 +19,7 @@ from app.core.idempotency import IDEMPOTENCY_HEADER, REPLAY_HEADER, install_idem
 from app.core.logging import configure_logging, get_logger, install_token_redaction
 from app.core.metrics import MetricsMiddleware, RequestMetrics
 from app.core.storage import LocalStorage
+from app.modules.budget.router import router as budget_router
 from app.modules.cameras import simulator as camera_simulator
 from app.modules.cameras.router import router as cameras_router
 from app.modules.cash.router import router as cash_router
@@ -34,10 +35,12 @@ from app.modules.identity.router import login_limiter
 from app.modules.identity.router import router as identity_router
 from app.modules.notifications import alerts
 from app.modules.notifications.router import router as notifications_router
+from app.modules.planning.router import router as planning_router
 from app.modules.platform.router import router as platform_router
 from app.modules.production.router import router as production_router
 from app.modules.shifts.router import router as shifts_router
 from app.modules.site.router import router as site_router
+from app.modules.stockpiles.router import router as stockpiles_router
 from app.modules.system.files import router as files_router
 from app.modules.system.router import router as system_router
 from app.modules.team.router import router as team_router
@@ -142,6 +145,9 @@ def create_app(
     api.include_router(deployments_router)
     api.include_router(fuel_router)
     api.include_router(cash_router)
+    api.include_router(budget_router)
+    api.include_router(planning_router)
+    api.include_router(stockpiles_router)
     api.include_router(production_router)
     api.include_router(corrections_router)
     api.include_router(field_router)

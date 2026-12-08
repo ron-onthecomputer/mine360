@@ -1,5 +1,5 @@
 // Display labels for the role scope v2 records (docs/role-scope.md). Pure text, no calculations.
-import type { DashboardMachineState, FuelRequestState, Permission, ProblemKind, Role, ShiftRequestKind, ShiftRequestState } from "@mine360/schemas";
+import type { BudgetCategory, BudgetLineState, DashboardMachineState, EquipmentCategory, ExcavatorTaskKind, OreGradeLabel, FuelRequestState, Permission, ProblemKind, Role, ShiftRequestKind, ShiftRequestState } from "@mine360/schemas";
 
 export const SHIFT_REQUEST_KIND_LABELS: Record<ShiftRequestKind, string> = {
   food: "Food or water",
@@ -11,15 +11,15 @@ export const SHIFT_REQUEST_KIND_LABELS: Record<ShiftRequestKind, string> = {
 };
 
 export const SHIFT_REQUEST_STATE_LABELS: Record<ShiftRequestState, string> = {
-  open: "With the supervisor",
-  escalated: "With the Project Manager",
+  open: "Waiting for the Site manager",
+  escalated: "With management",
   approved: "Approved",
   rejected: "Rejected",
   fulfilled: "Delivered",
 };
 
 export const FUEL_REQUEST_STATE_LABELS: Record<FuelRequestState, string> = {
-  requested: "Waiting for the Project Manager",
+  requested: "Waiting for a manager's approval",
   approved: "Approved — waiting for fuel",
   rejected: "Rejected",
   received: "Received",
@@ -67,8 +67,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "fuel.request.decide": "Approve or reject fuel requests",
   "cash.view": "See cash requests",
   "cash.request": "Request cash",
-  "cash.approve": "Approve or reject cash requests",
+  "cash.approve": "Approve or reject cash requests over budget",
   "cash.release": "Release cash",
+  "budget.plan": "Plan the weekly budget",
+  "budget.approve": "Approve or reject budget lines",
   "receipt.upload": "Upload receipts",
   "receipt.verify": "Verify receipts",
   "production.view": "See production",
@@ -99,14 +101,58 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "platform.tenants": "Platform tenants (Mine360 team)",
   "platform.audit": "Platform audit (Mine360 team)",
   "platform.flags": "Platform feature flags (Mine360 team)",
+  "trip.count": "Count tipper trips per stockpile",
+  "executive.view": "Executive portal: day, week and month summaries",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
   boss: "Owner / Boss",
-  project_manager: "Project Manager",
-  supervisor: "Section Supervisor",
+  site_manager: "Site manager",
   employee: "Employee (operators, drivers, workers)",
   storekeeper: "Fuel Controller",
   cashier: "Cashier",
+  guard: "Gate guard (trip counter)",
   platform_admin: "Mine360 platform team",
 };
+
+/** ADD-38: budget categories. */
+export const BUDGET_CATEGORY_LABELS: Record<BudgetCategory, string> = {
+  fuel: "Fuel",
+  food: "Food",
+  parts: "Parts",
+  ppe: "PPE",
+  transport: "Transport",
+  other: "Other",
+};
+
+export const BUDGET_LINE_STATE_LABELS: Record<BudgetLineState, string> = {
+  pending: "Waiting for the Boss",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
+/** Machine types; the wash plant and generator are machines too (ADD-51). */
+export const EQUIPMENT_CATEGORY_LABELS: Record<EquipmentCategory, string> = {
+  excavator: "Excavator",
+  loader: "Loader",
+  tipper: "Tipper truck",
+  dozer: "Dozer",
+  grader: "Grader",
+  water_bowser: "Water bowser",
+  generator: "Generator",
+  pump: "Pump",
+  wash_plant: "Wash plant",
+  other: "Other",
+};
+
+/** ADD-48: excavator tasks. */
+export const EXCAVATOR_TASK_LABELS: Record<ExcavatorTaskKind, string> = {
+  scraping: "Scraping / stripping",
+  loading_tippers: "Loading tippers",
+  stockpiling: "Stockpiling",
+  road_work: "Road work",
+  other: "Other",
+};
+
+/** ADD-43: ore grade labels. */
+export const ORE_GRADE_LABEL_TEXT: Record<OreGradeLabel, string> = { high: "High grade", low: "Low grade" };

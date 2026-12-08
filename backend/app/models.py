@@ -7,6 +7,7 @@ models.py, import it here.
 from app.core.audit import AuditLog
 from app.core.db import Base
 from app.core.idempotency import IdempotencyRecord
+from app.modules.budget.models import BudgetLine, BudgetPlan
 from app.modules.cameras.models import Camera, CvObservation
 from app.modules.cash.models import CashEvent, CashRequest, Receipt
 from app.modules.corrections.models import Correction
@@ -33,10 +34,12 @@ from app.modules.finance.models import CostEntry, GoldSale
 from app.modules.fuel.models import FuelCount, FuelMovement, FuelReconDay, FuelRequest, FuelTank
 from app.modules.identity.models import RefreshToken, Section, Site, Tenant, User, UserSection
 from app.modules.notifications.models import Notification
+from app.modules.planning.models import DailyPlan, DeploymentTaskPlan, OreGrading
 from app.modules.platform.models import FeatureFlag, PlatformState
 from app.modules.production.models import MaterialRecord
 from app.modules.shifts.models import AttendanceRecord, ClockEvent, Shift
 from app.modules.site.models import Geofence, SafetyRuleAck, SafetyRules, SiteSettings
+from app.modules.stockpiles.models import Stockpile, TripCount, WashPlantRun
 from app.modules.team.models import ChatAck, ChatMessage
 from app.modules.telematics.models import GpsPoint, GpsTracker
 
@@ -46,6 +49,8 @@ __all__ = [
     "AuditLog",
     "Base",
     "Booking",
+    "BudgetLine",
+    "BudgetPlan",
     "Camera",
     "CashEvent",
     "CashRequest",
@@ -59,10 +64,12 @@ __all__ = [
     "CrewListConfirmation",
     "CrewTask",
     "CvObservation",
+    "DailyPlan",
     "DelayNote",
     "Deployment",
     "DeploymentEvent",
     "DeploymentSupport",
+    "DeploymentTaskPlan",
     "Equipment",
     "FeatureFlag",
     "FuelCount",
@@ -79,6 +86,7 @@ __all__ = [
     "MaterialRecord",
     "Notification",
     "OperatingProfile",
+    "OreGrading",
     "OutputMeasurement",
     "Pause",
     "PlatformState",
@@ -93,7 +101,10 @@ __all__ = [
     "ShiftRequest",
     "Site",
     "SiteSettings",
+    "Stockpile",
     "Tenant",
+    "TripCount",
     "User",
     "UserSection",
+    "WashPlantRun",
 ]

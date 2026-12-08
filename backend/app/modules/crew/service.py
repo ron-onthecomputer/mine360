@@ -275,7 +275,7 @@ async def confirm_mine(
     shift = await find_shift(session, user, shift_id)
     row = await session.get(CrewAssignment, (shift.id, user.id), with_for_update=True)
     if row is None:
-        raise Problem("SEQUENCE_VIOLATION", "Your supervisor has not given you an assignment yet.")
+        raise Problem("SEQUENCE_VIOLATION", "Your manager has not given you an assignment yet.")
     if row.confirmed_at is None:
         row.confirmed_at = now
         record_audit(

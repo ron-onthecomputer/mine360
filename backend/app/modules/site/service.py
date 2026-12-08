@@ -52,22 +52,12 @@ class Lock:
 
 # Permissions that never change for a role, with the reason shown in Settings.
 LOCKED: dict[str, tuple[Lock, ...]] = {
-    # SCP-10
-    "supervisor": (
-        Lock("fuel.issue", "Supervisors never issue fuel: they request it (client rule SCP-10).", False),
-        # ADD-11
-        Lock("request.decide", "Supervisors escalate requests; the Project Manager decides (ADD-11).", False),
-        # ADD-22
-        Lock("user.manage", "Supervisors manage employee accounts of their own sections only (ADD-22).", False),
-    ),
-    "project_manager": (
-        Lock("settings.manage", "The Project Manager always keeps access to Settings.", True),
-        Lock("user.manage", "The Project Manager always manages the accounts (ADD-22).", True),
-        # ADD-15
-        Lock("shift.plan", "Section supervisors plan shifts; the Project Manager sets the targets (ADD-15).", False),
+    "site_manager": (
+        Lock("settings.manage", "The Site manager always keeps access to Settings.", True),
+        Lock("user.manage", "The Site manager always manages the accounts (ADD-22).", True),
     ),
     "employee": (
-        Lock("fuel.issue", "Only the Fuel Controller or the Project Manager issues fuel.", False),
+        Lock("fuel.issue", "Only the Fuel Controller or the Site manager issues fuel.", False),
         Lock("user.manage", "Employees do not manage accounts.", False),
         Lock("user.manage.crew", "Employees do not manage accounts.", False),
     ),
@@ -222,6 +212,7 @@ def operating_rules(row: SiteSettings) -> OperatingRules:
         pause_delay_after_min=row.pause_delay_after_min,
         slow_cycle_threshold_pct=row.slow_cycle_threshold_pct,
         pm_may_record_fuel_issue=row.pm_may_record_fuel_issue,
+        baseline_t_per_l=row.baseline_t_per_l,
     )
 
 

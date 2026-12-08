@@ -189,7 +189,7 @@ async def riverbed(db_session: AsyncSession, clock: FixedClock, settings: Settin
 
 
 async def demo_sign_in(client: AsyncClient, alias: str, *, app: str = "management") -> SignedIn:
-    """Signs in a seeded demo user by alias ("pm", "supervisor", …) with password "demo"."""
+    """Signs in a seeded demo user by alias ("manager", "farai", …) with password "demo"."""
     response = await client.post(
         "/api/v1/auth/login", json={"phone_or_email": alias, "password": "demo"}, headers={"X-Client-App": app}
     )

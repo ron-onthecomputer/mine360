@@ -1,4 +1,6 @@
 // jsdom setup (jest-dom, Radix polyfills, cleanup) plus the Riverbed mock API over MSW.
+// IndexedDB for the offline outbox (INV-22).
+import "fake-indexeddb/auto";
 import "@mine360/ui/test-setup";
 import { configureApiClient } from "@mine360/api-client";
 import { resetSessionForTests } from "@mine360/auth";
@@ -24,8 +26,10 @@ configureApiClient({
 });
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => {
+afterEach(async () => {
   server.resetHandlers(); // drop per-test server.use() overrides
+  // Each test starts with empty outboxes (the per-user IndexedDB databases).
+  for (const { name } of await indexedDB.databases()) if (name) indexedDB.deleteDatabase(name);
   mockApi.reset();
   resetSessionForTests();
   document.cookie = "mine360_mock_refresh_test=; Max-Age=0; Path=/"; // per-app cookie (X-Client-App: test)

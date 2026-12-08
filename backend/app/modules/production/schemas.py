@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.core.money import Money
 from app.core.types import UtcDateTime
 
-MaterialStage = Literal["excavated", "delivered", "plant_fed", "processed", "gold_recovered"]
+MaterialStage = Literal["excavated", "loaded_to_tipper", "stockpiled", "plant_fed", "processed", "gold_recovered"]
 MaterialUnit = Literal["t", "m3", "g"]
 NonNegative = Annotated[float, Field(ge=0)]
 
@@ -26,6 +26,14 @@ class MaterialRecordOut(BaseModel):
     confirmed_by_name: str
     occurred_at: UtcDateTime
     reporting_period: str
+    # CQ-69 (ADD-45, ADD-47)
+    pile: PileRef | None = None
+    wash_run_id: str | None = None
+
+
+class PileRef(BaseModel):
+    id: str
+    name: str
 
 
 class CreateMaterialRecordRequest(BaseModel):
@@ -38,6 +46,8 @@ class CreateMaterialRecordRequest(BaseModel):
     linked_from_id: str | None = None
     occurred_at: UtcDateTime
     reporting_period: Annotated[str, Field(min_length=1)]
+    # CQ-69 (ADD-45): required for stockpiled and plant_fed.
+    pile_id: str | None = None
 
 
 class FunnelStage(BaseModel):

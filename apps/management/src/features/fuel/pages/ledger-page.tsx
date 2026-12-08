@@ -18,7 +18,7 @@ import {
   NativeSelectOption,
   Skeleton,
 } from "@mine360/ui";
-import { ArrowDownToLineIcon, ArrowUpFromLineIcon, ClipboardCheckIcon, ScaleIcon, type LucideIcon } from "lucide-react";
+import { ArrowDownToLineIcon, ArrowUpFromLineIcon, ClipboardCheckIcon, ScaleIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { CountForm } from "../components/count-form";
 import { MovementForm } from "../components/movement-form";
@@ -77,7 +77,21 @@ export function LedgerPage() {
     col.accessor((m) => m.equipment_code ?? "", {
       id: "machine",
       header: "Machine",
-      cell: (c) => (c.getValue() ? <span className="font-mono font-semibold">{c.getValue()}</span> : <span className="text-muted-foreground">—</span>),
+      cell: (c) =>
+        c.getValue() ? (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span className="font-mono font-semibold">{c.getValue()}</span>
+            {/* ADD-58: recorded, and flagged for the Boss. */}
+            {c.row.original.beyond_plan ? (
+              <Badge variant="warning">
+                <TriangleAlertIcon aria-hidden="true" />
+                Beyond the day's plan
+              </Badge>
+            ) : null}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
     }),
     col.accessor((m) => m.evidence ?? "", {
       id: "evidence",

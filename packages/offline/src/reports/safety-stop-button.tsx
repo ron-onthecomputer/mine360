@@ -77,7 +77,7 @@ export function SafetyStopButton() {
         Safety stop
       </Button>
       <p className="text-sm text-muted-foreground">
-        Stop work first. This tells your supervisor and the Project Manager at
+        Stop work first. This tells the Site managers at
         once, even with no signal.
       </p>
       <SavedItemStatus itemId={savedId} what="Safety stop" />
@@ -87,8 +87,8 @@ export function SafetyStopButton() {
             <DialogHeader>
               <DialogTitle>Send a Safety stop?</DialogTitle>
               <DialogDescription>
-                Stop the machine and move to safety. Your supervisor and the
-                Project Manager get a critical alert.
+                Stop the machine and move to safety. The Site managers get a
+                critical alert.
               </DialogDescription>
             </DialogHeader>
             <FormRow

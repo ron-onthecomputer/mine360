@@ -34,7 +34,8 @@ from app.modules.platform.schemas import (
 )
 from app.modules.telematics.models import GpsTracker
 
-PHONE_APPS = ("employee", "supervisor")
+# ADD-37: Site managers work from phones in Management; "supervisor" stays for sign-ins before it.
+PHONE_APPS = ("employee", "supervisor", "management")
 PHONE_ACTIVE_WITHIN = timedelta(hours=1)
 
 
@@ -81,7 +82,7 @@ async def devices(session: AsyncSession, now: datetime) -> list[PlatformDevice]:
         )
     ).all()
     for user_id, name, role, last_seen in phones:
-        label = "supervisor" if role == "supervisor" else "employee"
+        label = "manager" if role == "site_manager" else role.replace("_", " ")
         out.append(
             PlatformDevice(
                 id=f"phn_{user_id}", kind="phone", name=f"{name} ({label} phone)", last_seen_at=last_seen,

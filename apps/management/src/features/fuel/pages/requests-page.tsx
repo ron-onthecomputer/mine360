@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { applyServerErrors, problemMessage, useDecideFuelRequestMutation, useFuelRequests, useIdempotentSubmit, useSections } from "@mine360/api-client";
-import { RequirePermission } from "@mine360/auth";
+import { hasPermission, RequirePermission, useMe } from "@mine360/auth";
 import { formatHarare, formatQty, FUEL_REQUEST_STATE_LABELS } from "@mine360/domain";
 import { FuelRequestDecisionForm, FUEL_REQUEST_STATES, type FuelRequest, type FuelRequestState } from "@mine360/schemas";
 import {
@@ -25,6 +25,9 @@ import { FuelIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router";
+import { useTodayShift } from "../../shared/hooks/use-today-shift";
+import { FuelPlanCheckNote } from "../components/fuel-plan-check";
+import { NewFuelRequestForm, ReceivedForm } from "../components/fuel-request-forms";
 
 function DecisionForm({ request, decision, onDone }: { request: FuelRequest; decision: "approve" | "reject"; onDone: () => void }) {
   const form = useForm<FuelRequestDecisionForm>({ resolver: zodResolver(FuelRequestDecisionForm), defaultValues: { decision, note: "" } });
@@ -70,7 +73,11 @@ function DecisionForm({ request, decision, onDone }: { request: FuelRequest; dec
 }
 
 function RequestCard({ request, sectionName }: { request: FuelRequest; sectionName: (id: string) => string }) {
+  const me = useMe();
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  // As INV-21: another manager decides my own request (the server refuses it too).
+  const mine = request.requested_by_name === me?.name;
   return (
     <li className={panelClass("card", "flex flex-col gap-2")} aria-label={`Fuel request: ${request.equipment.code}, ${request.litres_requested} L`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -84,6 +91,7 @@ function RequestCard({ request, sectionName }: { request: FuelRequest; sectionNa
         ) : null}
       </div>
       <p>{request.reason}</p>
+      <FuelPlanCheckNote request={request} />
       <p className="text-sm text-muted-foreground">
         {sectionName(request.section_id)} · requested by {request.requested_by_name} at {formatHarare(request.requested_at)}
         {request.decided_by_name ? ` · ${request.state === "rejected" ? "rejected" : "approved"} by ${request.decided_by_name}` : ""}
@@ -110,12 +118,26 @@ function RequestCard({ request, sectionName }: { request: FuelRequest; sectionNa
             <Link to="/fuel/ledger" className="font-semibold underline underline-offset-4">
               diesel ledger
             </Link>{" "}
-            by the Fuel Controller (or the Project Manager).
+            by the Fuel Controller (or a Site manager).
           </p>
         </RequirePermission>
       ) : null}
-      {request.state === "requested" ? (
-        // INV-20: only the Project Manager decides; the server checks again.
+      {request.state === "approved" && !request.received ? (
+        <RequirePermission perm="fuel.request">
+          {confirming ? (
+            <ReceivedForm request={request} onDone={() => setConfirming(false)} />
+          ) : (
+            <NeedsConnectionButton size="lg" className="self-start" onClick={() => setConfirming(true)}>
+              Confirm fuel received
+            </NeedsConnectionButton>
+          )}
+        </RequirePermission>
+      ) : null}
+      {request.state === "requested" && mine && hasPermission(me, "fuel.request.decide") ? (
+        <p className="text-sm text-muted-foreground">You asked for this fuel: another manager decides it.</p>
+      ) : null}
+      {request.state === "requested" && !mine ? (
+        // INV-20, ADD-58: only the Boss (fuel.request.decide) decides fuel beyond the plan; the server checks again.
         <RequirePermission perm="fuel.request.decide">
           {deciding ? (
             <DecisionForm request={request} decision={deciding} onDone={() => setDeciding(null)} />
@@ -134,11 +156,12 @@ function RequestCard({ request, sectionName }: { request: FuelRequest; sectionNa
 }
 
 /**
- * Fuel requests from supervisors (SCP-10). The Project Manager approves or rejects; the Fuel
- * Controller records the issue in the ledger; the supervisor confirms what was received. A
- * request is never a ledger line (INV-18).
+ * Fuel requests (SCP-10, ADD-37). A Site manager asks for fuel, another approves or rejects it, the
+ * Fuel Controller records the issue in the ledger, and the requester confirms what was received.
+ * A request is never a ledger line (INV-18). Fuel plans replace this flow after review (addons-4.md E1).
  */
 export function FuelRequestsPage() {
+  const { shift, mySectionIds, sectionName: shiftSectionName, isPending } = useTodayShift();
   const [params, setParams] = useSearchParams();
   const stateParam = params.get("state");
   const state = (FUEL_REQUEST_STATES as readonly string[]).includes(stateParam ?? "") ? (stateParam as FuelRequestState) : undefined;
@@ -148,6 +171,9 @@ export function FuelRequestsPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <RequirePermission perm="fuel.request">
+        {isPending ? <Skeleton className="h-64 w-full" /> : <NewFuelRequestForm sectionIds={mySectionIds} sectionName={shiftSectionName} shiftId={shift?.id ?? null} />}
+      </RequirePermission>
       <div className="flex flex-col gap-1">
         <label htmlFor="fuel-request-state" className="text-sm font-semibold">
           Show
@@ -171,7 +197,7 @@ export function FuelRequestsPage() {
       ) : requests.error ? (
         <ErrorState title={problemMessage(requests.error).title} message={problemMessage(requests.error).detail} onRetry={() => void requests.refetch()} />
       ) : requests.data.items.length === 0 ? (
-        <EmptyState icon={FuelIcon} title="No fuel requests" description="Supervisors' fuel requests appear here for approval." />
+        <EmptyState icon={FuelIcon} title="No fuel requests" description="Fuel requests appear here for approval." />
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Fuel requests">
           {requests.data.items.map((r) => (

@@ -19,10 +19,11 @@ async function signIn(page: Page, app: AppId, alias: string) {
 /** [demo user, the app they belong to, the first page they land on]. */
 const ROLES: [string, AppId, string][] = [
   ["boss", "management", "Overview"],
-  ["pm", "management", "Overview"],
-  ["supervisor", "supervisor", "Shift board"],
-  ["storekeeper", "supervisor", "Deployments"],
-  ["cashier", "supervisor", "Cash"],
+  // ADD-37: Site managers, the Fuel Controller and the cashier all work in Management.
+  ["manager", "management", "Overview"],
+  ["farai", "management", "Overview"],
+  ["storekeeper", "management", "Fuel"],
+  ["cashier", "management", "Cash"],
   ["employee", "employee", "Today"],
   ["admin", "admin", "Health"],
 ];
@@ -58,7 +59,7 @@ test("an employee signing in to the management app sees the wrong-workspace scre
 test.describe("management sidebar (claude.md §6)", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn(page, "management", "pm");
+    await signIn(page, "management", "manager");
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   });
 
@@ -66,15 +67,18 @@ test.describe("management sidebar (claude.md §6)", () => {
     const links = page.getByRole("complementary", { name: "Management navigation" }).getByRole("link");
     await expect(links).toHaveText([
       "Overview",
+      "Shift",
+      "Deployments",
       "Live Map",
       "Equipment",
       "Cameras",
       "Project control",
-      "Production",
+      "Production plan",
       "Cash",
       "Fuel",
       "People",
       "Reports",
+      "Site chat",
       "Settings",
     ]);
     await expect(links.first()).toHaveText("Overview");
@@ -96,4 +100,16 @@ test.describe("management sidebar (claude.md §6)", () => {
     await expect(page).toHaveURL(/\/cameras$/);
     await expect(page.getByRole("heading", { level: 1, name: "Cameras" })).toBeVisible();
   });
+});
+
+test("the retired Supervisor app sends people to the same page in Management (ADD-37)", async ({ page }) => {
+  await page.goto(`${APP.supervisor}/more/requests`);
+  await expect(page.getByRole("heading", { level: 1, name: "The Supervisor app has moved" })).toBeVisible();
+  await page.getByRole("link", { name: "Open Mine360 Management" }).click();
+  await expect(page).toHaveURL(`${APP.management}/more/requests`);
+  await page.getByLabel("Phone or email").fill("farai");
+  await page.getByLabel("Password").fill("demo");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/shift\/requests$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
 });

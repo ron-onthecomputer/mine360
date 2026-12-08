@@ -1,4 +1,11 @@
 import type {
+  BudgetLine,
+  BudgetPlan,
+  OreGrading,
+  Stockpile,
+  TaskPlanItem,
+  TripCount,
+  WashPlantRun,
   Attendance,
   Camera,
   CashRequest,
@@ -70,7 +77,33 @@ export interface MockEquipment extends Equipment {
 }
 
 /** Attendance as stored; clock_in and mismatch are derived when read. */
-export type AttendanceRow = Omit<Attendance, "employee" | "clock_in" | "mismatch"> & { employee_id: string };
+/** ADD-43: a grading as stored; `current` is worked out on read (the latest of its area and date). */
+export type MockOreGrading = Omit<OreGrading, "current">;
+
+/** ADD-44, ADD-51: a day's plan as stored; totals, gradings and the forecast are worked out on read. */
+export interface MockDailyPlan {
+  date: string;
+  note: string | null;
+  set_by_name: string;
+  set_at: string;
+  fuel_lines: { equipment_id: string; fuel_l: number; oil_l: number; grease_kg: number }[];
+  area_lines: { work_area_id: string; planned_t: number }[];
+}
+
+/** ADD-49: a trip tap or undo as stored; `undone` is worked out on read. */
+export type MockTripCount = Omit<TripCount, "undone"> & { counted_by_id: string };
+
+/** ADD-48: a deployment's task plan. */
+export interface MockTaskPlan {
+  tasks: TaskPlanItem[];
+  set_by_name: string;
+  set_at: string;
+}
+
+export type MockBudgetLine = Omit<BudgetLine, "spent" | "remaining"> & { proposed_by_id: string };
+export type MockBudgetPlan = Omit<BudgetPlan, "lines"> & { created_by_id: string; lines: MockBudgetLine[] };
+
+export type AttendanceRow = Omit<Attendance, "employee" | "clock_in" | "clock_out" | "job" | "mismatch"> & { employee_id: string };
 
 export type MockDeploymentEvent = DeploymentEvent & { deployment_id: string };
 
@@ -178,6 +211,16 @@ export interface MockDb {
   /** Earlier days' reconciliation rows (today's rows are computed from the ledger and deployments). */
   fuelReconHistory: FuelReconRow[];
   cashRequests: CashRequest[];
+  /** ADD-38: weekly budget plans; spent and remaining are worked out on read (budget.ts). */
+  budgetPlans: MockBudgetPlan[];
+  /** Phase 4 of addons-4.md: ore gradings, daily production plans, excavator task plans. */
+  oreGradings: MockOreGrading[];
+  dailyPlans: MockDailyPlan[];
+  taskPlans: Record<string, MockTaskPlan>;
+  /** Phase 5 of addons-4.md: stockpiles, the guard's trip counts (undone worked out on read), wash plant entries. */
+  stockpiles: Stockpile[];
+  tripCounts: MockTripCount[];
+  washPlantRuns: WashPlantRun[];
   /** Section of each cash request's requester, plus who requested (internal). */
   cashRequesters: Record<string, string>;
   materialRecords: MaterialRecord[];

@@ -2,6 +2,7 @@
 // No business calculations here: estimates come from the server (claude.md §4).
 export {
   DISPLAY_TIMEZONE,
+  formatDateRange,
   formatDuration,
   formatHarare,
   formatMissing,
@@ -16,10 +17,15 @@ export {
 export { deploymentTimes, nextDeploymentAction, sourceText, type DeploymentTimes, type NextAction, type PauseSpan } from "./deployment";
 export { currentShift, SHIFT_KIND_LABELS, shiftOnDate, shiftLabel } from "./shifts";
 export { harareLocalToIso, harareNowLocal, hoursBetween, isHarareLocal, isoToHarareLocal, type HarareLocal } from "./local-time";
-export { releasePreview, type PreviewInputs, type PreviewProfile, type ReleasePreview } from "./preview";
+export { planTonnesPreview, releasePreview, type PreviewInputs, type PreviewProfile, type ReleasePreview } from "./preview";
 export { funnelRows, STAGE_LABELS, type FunnelGapRow, type FunnelRow, type FunnelStageRow } from "./production";
 export {
+  BUDGET_CATEGORY_LABELS,
+  BUDGET_LINE_STATE_LABELS,
+  EQUIPMENT_CATEGORY_LABELS,
+  EXCAVATOR_TASK_LABELS,
   FUEL_REQUEST_STATE_LABELS,
+  ORE_GRADE_LABEL_TEXT,
   MACHINE_STATE_LABELS,
   PERMISSION_LABELS,
   ROLE_LABELS,

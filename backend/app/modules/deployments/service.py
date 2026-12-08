@@ -31,6 +31,7 @@ from app.modules.estimates import engine
 from app.modules.estimates.schemas import DeploymentEstimates
 from app.modules.field.models import Inspection
 from app.modules.identity.models import Section, User
+from app.modules.planning.queries import current_grading
 from app.modules.shifts.models import Shift
 from app.modules.site.models import Geofence
 
@@ -448,7 +449,10 @@ async def release(
             invalid.append(FieldError(field="primary_equipment_id", message=blocked))
 
     work_area: Geofence | None = None
-    if body.work_area_id:
+    # ADD-43: release waits for the ore grading of its work area, so a work area is required.
+    if not body.work_area_id:
+        invalid.append(FieldError(field="work_area_id", message="Choose the work area"))
+    else:
         work_area = await session.get(Geofence, body.work_area_id)
         if work_area is None or work_area.kind != "work_area" or work_area.site_id != user.site_id:
             work_area = None
@@ -485,6 +489,14 @@ async def release(
         invalid.append(FieldError(field="fuel_at_release_l", message=f"More than the {tank} L tank"))
     if invalid or primary is None or operator is None or profile is None or shift is None:
         raise Problem("VALIDATION_ERROR", "Check the highlighted fields.", invalid)
+
+    # ADD-43: no release to a work area the geologist has not graded for that day.
+    release_day = local_date(body.planned_start_at)
+    if work_area is not None and await current_grading(session, user.site_id, work_area.id, release_day) is None:
+        message = (
+            f"{work_area.name} has no ore grading for {release_day.isoformat()}: enter the geologist's grading first"
+        )
+        raise Problem("ORE_GRADE_REQUIRED", message, [("work_area_id", message)])
 
     # INV-06: a machine or operator in an active deployment cannot be booked again.
     # Supports keep their request order (unknown and duplicate ids were refused above).

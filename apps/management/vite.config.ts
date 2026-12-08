@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { msw } from "msw/vite";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ mode }) => {
   // The MSW worker script (/mockServiceWorker.js) is served in dev and emitted in builds only
@@ -18,6 +19,47 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       ...(useMocks ? [msw({ mode: "worker-only" })] : []),
+      VitePWA({
+        // Mock builds: MSW's worker owns the "/" scope, so the PWA service worker is left out
+        // (two workers cannot share a scope). Real builds (VITE_USE_MOCKS=false) are installable PWAs.
+        disable: useMocks,
+        registerType: "autoUpdate",
+        // Deferred: the service-worker registration must not block the first paint.
+        injectRegister: "script-defer",
+        // Icons are generated from public/icon.svg by @vite-pwa/assets-generator (pwa-assets.config.ts).
+        pwaAssets: { config: true, overrideManifestIcons: true },
+        manifest: {
+          name: "Mine360 Management",
+          short_name: "Management",
+          description: "The site overview, the shift, approvals, fuel and cash.",
+          lang: "en",
+          start_url: base,
+          scope: base,
+          display: "standalone",
+                    theme_color: "#0F172A",
+          background_color: "#FFFFFF",
+        },
+        workbox: {
+          // Offline app shell: precache the built app and serve index.html for client routes.
+          globPatterns: ["**/*.{js,css,html,svg,png,ico,woff,woff2}"],
+          // MapLibre (~300 KB gzipped) is not downloaded at install: the map needs a connection
+          // for tiles anyway. It is cached the first time the Map page is opened.
+          globIgnores: ["**/maplibre-gl-*.js", "**/live-map-canvas-*.{js,css}"],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => /\/assets\/(maplibre-gl|live-map-canvas)-[^/]+\.(js|css)$/.test(url.pathname),
+              handler: "CacheFirst",
+              options: { cacheName: "mine360-map-code", expiration: { maxEntries: 8 } },
+            },
+          ],
+          navigateFallback: "index.html",
+          navigateFallbackDenylist: [/^\/api\//],
+          cleanupOutdatedCaches: true,
+        },
+        // The service worker is off in `vite dev` so it cannot clash with the MSW worker (same scope).
+        // Use `pnpm build && pnpm preview` to test install and offline behaviour.
+        devOptions: { enabled: false },
+      }),
     ],
     resolve: {
       dedupe: ["react", "react-dom"],

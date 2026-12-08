@@ -1,16 +1,10 @@
-import { preloadRoutes } from "@mine360/config/vite-preload-routes";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { msw } from "msw/vite";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ mode }) => {
-  // The MSW worker script (/mockServiceWorker.js) is served in dev and emitted in builds only
-  // when the mock API is on (VITE_USE_MOCKS is anything but "false", as in src/app/env.ts).
-  const useMocks = loadEnv(mode, process.cwd(), "VITE_").VITE_USE_MOCKS !== "false";
-
   // One-link hosting builds each app under its own path (scripts/build-portal.mjs).
   const base = loadEnv(mode, process.cwd(), "VITE_").VITE_BASE_PATH || "/";
 
@@ -19,13 +13,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      // The first screen is sign-in or the signed-in shell; landing pages stay lazy (initial JS budget).
-      preloadRoutes(["src/routes/login.tsx", "src/app/app-layout.tsx"]),
-      ...(useMocks ? [msw({ mode: "worker-only" })] : []),
       VitePWA({
-        // Mock builds: MSW's worker owns the "/" scope, so the PWA service worker is left out
-        // (two workers cannot share a scope). Real builds (VITE_USE_MOCKS=false) are installable PWAs.
-        disable: useMocks,
+        // ADD-37: kept so phones that installed the Supervisor app update to the "moved" page.
         registerType: "autoUpdate",
         // Deferred: the service-worker registration must not block the first paint.
         injectRegister: "script-defer",
@@ -34,7 +23,7 @@ export default defineConfig(({ mode }) => {
         manifest: {
           name: "Mine360 Supervisor",
           short_name: "Supervisor",
-          description: "Section supervisors: shift board, attendance, deployments and cash.",
+          description: "Retired: points to Mine360 Management (ADD-37).",
           lang: "en",
           start_url: base,
           scope: base,

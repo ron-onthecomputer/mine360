@@ -4,11 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Owners and the Project Manager: site-wide overview, planning and approvals." />
+    <meta name="description" content="Owners, Site managers, the Fuel Controller and the Cashier: the site overview, the shift, approvals, fuel and cash." />
     <title>Mine360 Management</title>
     <script>
       // Apply the saved theme before first paint (same key as ThemeProvider) to avoid a flash.
       (function () {
+        // ADD-37: Site managers work from phones and tablets in the field: touch screens get the
+        // 44px touch density (claude.md §4); desktops keep the compact density.
+        try {
+          if (matchMedia("(pointer: coarse)").matches) document.documentElement.setAttribute("data-density", "touch");
+        } catch (e) {}
         try {
           var t = localStorage.getItem("mine360-theme") || "light";
           var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);

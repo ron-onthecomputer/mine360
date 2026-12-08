@@ -41,7 +41,8 @@ const SCENARIOS: { value: Scenario; label: string; description: string }[] = [
   { value: "fresh-day", label: "Fresh day", description: "Same site, people and machines, nothing recorded today: play the shift live from planning to return." },
 ];
 
-const OTHER_APPS: WorkspaceId[] = ["employee", "supervisor", "management"];
+// ADD-37: the retired Supervisor app has no mock data of its own.
+const OTHER_APPS: WorkspaceId[] = ["employee", "management"];
 
 /** Opens one app with ?mock-reset in a hidden frame and waits for its confirmation. */
 function resetApp(id: WorkspaceId, scenario: Scenario): Promise<boolean> {
@@ -99,7 +100,7 @@ function StatusList({ statuses }: { statuses: Partial<Record<WorkspaceId, Status
 }
 
 /**
- * Mock mode only: restores the seed in all four apps on this browser. Each app keeps its mock
+ * Mock mode only: restores the seed in all three apps on this browser. Each app keeps its mock
  * database in its own origin, so the other apps are reset in hidden frames, then this one.
  */
 export function DemoResetCard() {
@@ -150,7 +151,7 @@ export function DemoResetCard() {
         <Badge variant="simulated">Mock mode only</Badge>
       </div>
       <p className="text-sm text-muted-foreground">
-        Restores the Riverbed demo data in all four apps on this browser. Everything entered during the demo is lost; signed-in users stay
+        Restores the Riverbed demo data in all three apps on this browser. Everything entered during the demo is lost; signed-in users stay
         signed in.
       </p>
       <RadioGroup value={scenario} onValueChange={(v) => setScenario(v as Scenario)} aria-label="Start from" className="grid gap-2 sm:grid-cols-2">
@@ -189,7 +190,7 @@ export function DemoResetCard() {
           <DialogHeader>
             <DialogTitle>Reset the demo data?</DialogTitle>
             <DialogDescription>
-              All four apps on this browser go back to “{SCENARIOS.find((s) => s.value === scenario)?.label}”. Everything entered during
+              All three apps on this browser go back to “{SCENARIOS.find((s) => s.value === scenario)?.label}”. Everything entered during
               the demo is lost.
             </DialogDescription>
           </DialogHeader>
@@ -200,7 +201,7 @@ export function DemoResetCard() {
               </Button>
             </DialogClose>
             <Button type="button" variant="destructive" onClick={() => void run()}>
-              Reset all four apps
+              Reset all three apps
             </Button>
           </DialogFooter>
         </DialogContent>

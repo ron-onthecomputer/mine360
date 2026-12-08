@@ -27,20 +27,21 @@ describe("fuel issue estimate (ADD-26, CQ-61)", () => {
 });
 
 describe("fuel per machine (ADD-27, CQ-60)", () => {
-  it("lists my section's machines with issued, received and field-recorded apart", async () => {
-    const token = await login("supervisor");
+  it("lists every machine with issued, received and field-recorded apart; section_id narrows it (ADD-37)", async () => {
+    const token = await login("farai");
     const rows = z.array(FuelMachineRow).parse((await call("GET", "/fuel/machines", { token })).body);
-    expect(rows.map((r) => r.equipment_code)).toEqual(["EX 01", "FL 01", "TT 01", "TT 02"]);
+    expect(rows.map((r) => r.equipment_code)).toEqual(expect.arrayContaining(["EX 01", "FL 01", "TT 01", "TT 02", "EX 02"]));
     expect(rows.find((r) => r.equipment_code === "TT 02")?.issued_l).toBe(55);
-    expect(problemOf(await call("GET", `/fuel/machines?section_id=${SEED_IDS.sectionSouth}`, { token })).code).toBe("SECTION_FORBIDDEN");
+    const south = z.array(FuelMachineRow).parse((await call("GET", `/fuel/machines?section_id=${SEED_IDS.sectionSouth}`, { token })).body);
+    expect(south.map((r) => r.equipment_code)).not.toContain("EX 01");
   });
 });
 
 describe("costs, profit and loss, reports (ADD-29…31, CQ-62…64)", () => {
   it("records costs, corrects them on read and counts cash once", async () => {
-    const pm = await login("pm");
+    const pm = await login("manager");
     const boss = await login("boss");
-    const supervisor = await login("supervisor");
+    const supervisor = await login("storekeeper");
     const hire = await call("POST", "/costs", { token: pm, body: { date: TODAY, category: "hire", description: "Bowser", amount: usd("90.00") } });
     const bySupervisor = await call("POST", "/costs", { token: supervisor, body: { date: TODAY, category: "other", description: "x", amount: usd("1.00") } });
     expect(problemOf(hire).errors).toEqual([{ field: "equipment_id", message: "Choose the machine or name the supplier" }]);
@@ -67,7 +68,7 @@ describe("costs, profit and loss, reports (ADD-29…31, CQ-62…64)", () => {
   it("reports a period with each stage, fuel column and cash state apart", async () => {
     const boss = await login("boss");
     const report = ReportSummary.parse((await call("GET", `/reports/summary?${period}`, { token: boss })).body);
-    expect(report.production.map((s) => s.stage)).toEqual(["excavated", "delivered", "plant_fed", "processed", "gold_recovered"]);
+    expect(report.production.map((s) => s.stage)).toEqual(["excavated", "loaded_to_tipper", "stockpiled", "plant_fed", "processed", "gold_recovered"]);
     expect(report.equipment.length).toBeGreaterThan(0);
     expect((await call("GET", "/reports/summary?from=2026-11-26&to=2026-11-26", { token: boss })).status).toBe(422);
   });

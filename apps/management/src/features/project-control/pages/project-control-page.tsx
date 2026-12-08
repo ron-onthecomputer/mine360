@@ -7,7 +7,6 @@ import { CircleCheckIcon, CircleDashedIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { addDays } from "../../shared/lib/dates";
-import { InspectionsPanel, ProblemReportsPanel, ShiftRequestsPanel } from "../components/field-records";
 import { ShiftTargetsFormView } from "../components/shift-plan-form";
 
 const col = dataTableColumns<Shift>();
@@ -60,7 +59,7 @@ function ClosuresPanel({ sectionName }: { sectionName: (id: string) => string })
   );
 }
 
-/** #10: links from the dashboard land on their list (#requests, #problems, #inspections, #corrections). */
+/** #10: links from the dashboard land on their list (#closures, #corrections). */
 function useScrollToHash(ready: boolean) {
   const { hash, search } = useLocation();
   const target = hash ? hash.slice(1) : new URLSearchParams(search).get("focus");
@@ -70,7 +69,7 @@ function useScrollToHash(ready: boolean) {
   }, [target, ready]);
 }
 
-/** Project control: shift targets (Project Manager, ADD-17) and the shifts the supervisors planned. */
+/** Project control: the planned shifts and their targets (ADD-17), handovers and corrections. */
 export function ProjectControlPage() {
   const today = harareToday();
   const shifts = useShifts({ from: addDays(today, -13), limit: 200 });
@@ -138,14 +137,14 @@ export function ProjectControlPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Project control" description="Shift plans and targets, requests from the field, problem reports, pre-start inspections and corrections." />
+      <PageHeader title="Project control" description="Shift plans and targets, closed shifts and handovers, and corrections. Requests, problems and inspections are under Shift." />
       <section aria-labelledby="shifts-title" className="flex flex-col gap-3">
         <h2 id="shifts-title" className="text-lg font-medium">
           Shifts and targets
         </h2>
         <p className="text-sm text-muted-foreground">
-          Section supervisors plan the shifts with their planned hours and record when each section actually starts and ends. You set the targets for each
-          shift and section.
+          Site managers plan the shifts with their planned hours (Shift › Board) and record when each section actually starts and ends. Set the targets
+          for each shift and section here.
         </p>
         {editing && items.find((x) => x.id === editing) ? (
           <ShiftTargetsFormView shift={items.find((x) => x.id === editing) as Shift} sectionName={sectionName} onDone={() => setEditing(null)} />
@@ -168,25 +167,6 @@ export function ProjectControlPage() {
           Closed shifts and handovers
         </h2>
         <ClosuresPanel sectionName={sectionName} />
-      </section>
-      <section id="requests" aria-labelledby="requests-title" className="flex flex-col gap-3">
-        <h2 id="requests-title" className="text-lg font-medium">
-          Requests from the field
-        </h2>
-        <p className="text-sm text-muted-foreground">Food, PPE, tools, equipment and assistance requested by supervisors and employees.</p>
-        <ShiftRequestsPanel />
-      </section>
-      <section id="problems" aria-labelledby="problems-title" className="flex flex-col gap-3">
-        <h2 id="problems-title" className="text-lg font-medium">
-          Problem reports and Safety stops
-        </h2>
-        <ProblemReportsPanel />
-      </section>
-      <section id="inspections" aria-labelledby="inspections-title" className="flex flex-col gap-3">
-        <h2 id="inspections-title" className="text-lg font-medium">
-          Pre-start inspections today
-        </h2>
-        <InspectionsPanel />
       </section>
       <RequirePermission perm={["correction.request", "correction.decide"]}>
         <section id="corrections" aria-labelledby="corrections-title" className="flex flex-col gap-3">

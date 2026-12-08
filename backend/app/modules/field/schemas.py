@@ -12,6 +12,7 @@ from app.core.types import UtcDateTime
 from app.modules.deployments.schemas import EquipmentRef
 from app.modules.estimates.schemas import EstimateValue
 from app.modules.notifications.schemas import NotificationOut
+from app.modules.planning.schemas import TaskPlanItem
 from app.modules.shifts.schemas import PersonRef
 
 ProblemKind = Literal["problem", "breakdown", "unsafe_condition", "safety_stop"]
@@ -300,6 +301,10 @@ class MyDay(BaseModel):
     # #24 (CQ-56): the machine or job from the supervisor's crew list (workers without a release).
     crew_assignment: CrewAssignmentOut | None = None
     shift_started_at: UtcDateTime | None = None
+    # CONTRACT-PROPOSAL (CQ-66): ADD-40 whether the worker may clock themselves in (employee_self_clock).
+    self_clock: bool | None = None
+    # CONTRACT-PROPOSAL (CQ-68): ADD-48 what my machine does when today.
+    task_plan: list[TaskPlanItem] | None = None
 
 
 # --- shift close (CQ-37, SCP-11) -----------------------------------------------------------------

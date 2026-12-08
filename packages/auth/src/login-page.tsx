@@ -24,8 +24,9 @@ import { ONE_LINK, WORKSPACES, type WorkspaceId } from "./workspaces";
 /** Demo users in mock mode (packages/mocks). Never used against a real server. */
 const DEMO_ALIASES = [
   "boss",
-  "pm",
-  "supervisor",
+  // ADD-37: two Site managers, so one can decide what the other requested (INV-21).
+  "manager",
+  "farai",
   "employee",
   "storekeeper",
   "cashier",

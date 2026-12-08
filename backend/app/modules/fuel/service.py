@@ -38,6 +38,8 @@ from app.modules.fuel.schemas import (
     LastCount,
 )
 from app.modules.notifications.service import notify
+from app.modules.planning.queries import day_plan, fuel_plan_check, issued_litres, planned_litres
+from app.modules.planning.schemas import FuelPlanCheck
 from app.modules.site.service import settings_row
 
 
@@ -173,6 +175,7 @@ def movement_view(movement: FuelMovement) -> FuelMovementOut:
         recorded_by_name=movement.recorded_by_name,
         evidence=movement.evidence,
         level_after_l=movement.level_after_l,
+        beyond_plan=True if movement.beyond_plan else None,
     )
 
 
@@ -222,8 +225,8 @@ async def _tank_for_update(session: AsyncSession, user: AuthUser, tank_id: str, 
 async def create_movement(
     session: AsyncSession, user: AuthUser, body: CreateFuelMovementRequest, *, now: datetime, app: str | None
 ) -> FuelMovementOut:
-    # SCP-07: the Project Manager records fuel issues only while the site allows it (CQ-43).
-    if body.kind == "issue" and user.role == "project_manager":
+    # SCP-07: the Site manager records fuel issues only while the site allows it (CQ-43, ADD-37).
+    if body.kind == "issue" and user.role == "site_manager":
         rules = await settings_row(session, user.site_id, user.tenant_id)
         if not rules.pm_may_record_fuel_issue:
             raise Problem(
@@ -273,6 +276,26 @@ async def create_movement(
         level_after_l=body.level_after_l if body.kind == "issue" else None,
         created_at=now,
     )
+    # ADD-58: an issue that takes the machine past its fuel plan for the day is recorded (a fact) and
+    # flagged for the Boss. With no plan for the day nothing is flagged.
+    if body.kind == "issue" and machine is not None:
+        day = local_date(body.occurred_at)
+        plan = await day_plan(session, user.site_id, day)
+        if plan is not None:
+            planned_l = planned_litres(plan, machine.id)
+            after = await issued_litres(session, machine.id, day) + body.litres
+            if planned_l is None or after > planned_l:
+                movement.beyond_plan = True
+                await notify(
+                    session, tenant_id=user.tenant_id, site_id=user.site_id, kind="fuel_beyond_plan",
+                    severity="warning", title=f"Fuel beyond plan: {machine.code}",
+                    body=(
+                        f"{_litres_text(body.litres)} L issued; {machine.code} has no fuel planned for the day."
+                        if planned_l is None
+                        else f"{_litres_text(after)} L issued against {_litres_text(planned_l)} L planned for the day."
+                    ),
+                    link="/fuel", recipient_role="boss", now=now,
+                )  # fmt: skip
     session.add(movement)
     tank.book_balance_l = _round1(tank.book_balance_l + (body.litres if body.kind == "delivery" else -body.litres))
     await session.flush()
@@ -467,6 +490,7 @@ def request_view(row: FuelRequest) -> FuelRequestOut:
         decided_at=row.decided_at,
         decision_note=row.decision_note,
         received=received,
+        plan_check=FuelPlanCheck.model_validate(row.plan_check) if row.plan_check else None,
     )
 
 
@@ -501,20 +525,42 @@ async def create_request(
         deployment = await session.get(Deployment, body.deployment_id)
         if deployment is None or deployment.site_id != user.site_id:
             raise Problem("VALIDATION_ERROR", "No such deployment.", [("deployment_id", "No such deployment")])
+    # ADD-58: within the machine's fuel plan for the day the System approves it at once (the plan's money
+    # is in the approved budget); beyond it, the Boss decides and is told.
+    check = await fuel_plan_check(session, user.site_id, machine.id, local_date(now), body.litres)
+    planned, committed = _litres_text(check.planned_l or 0), _litres_text(check.committed_l)
     row = FuelRequest(
         id=new_id(), tenant_id=user.tenant_id, site_id=user.site_id, section_id=body.section_id,
         equipment_id=machine.id, equipment_code=machine.code, deployment_id=body.deployment_id,
-        litres_requested=body.litres, reason=body.reason, low_fuel=body.low_fuel, state="requested",
-        requested_by_id=user.id, requested_by_name=user.name, requested_at=now,
+        litres_requested=body.litres, reason=body.reason, low_fuel=body.low_fuel,
+        state="approved" if check.within else "requested", requested_by_id=user.id, requested_by_name=user.name,
+        requested_at=now, decided_by_id="system" if check.within else None,
+        decided_by_name="System" if check.within else None, decided_at=now if check.within else None,
+        decision_note=(
+            f"Within the day's fuel plan ({machine.code}: {planned} L planned, {committed} L already approved)"
+            if check.within else None
+        ),
+        plan_check=check.model_dump(mode="json"),
     )  # fmt: skip
     session.add(row)
     litres = _litres_text(body.litres)
-    await notify(
-        session, tenant_id=user.tenant_id, site_id=user.site_id,
-        kind="low_fuel" if body.low_fuel else "fuel_request", severity="warning" if body.low_fuel else "info",
-        title=f"{'Low fuel: ' if body.low_fuel else 'Fuel request: '}{litres} L for {machine.code}",
-        body=f"{user.name}: {body.reason}", link="/fuel/requests", section_id=body.section_id, now=now,
-    )  # fmt: skip
+    if body.low_fuel:
+        await notify(
+            session, tenant_id=user.tenant_id, site_id=user.site_id, kind="low_fuel", severity="warning",
+            title=f"Low fuel: {litres} L for {machine.code}", body=f"{user.name}: {body.reason}",
+            link="/fuel/requests", section_id=body.section_id, now=now,
+        )  # fmt: skip
+    if not check.within:
+        why = (
+            f"{machine.code} has no fuel planned for today"
+            if check.planned_l is None
+            else f"{_litres_text(check.over_l or 0)} L beyond {machine.code}'s plan of {planned} L"
+        )
+        await notify(
+            session, tenant_id=user.tenant_id, site_id=user.site_id, kind="fuel_beyond_plan", severity="warning",
+            title=f"Fuel to approve: {litres} L for {machine.code}", body=f"{user.name}: {body.reason}. {why}.",
+            link="/fuel/requests", recipient_role="boss", now=now,
+        )  # fmt: skip
     record_audit(
         session, at=now, action="fuel_request.create", tenant_id=user.tenant_id, actor_id=user.id,
         actor_name=user.name, app=app, target_type="fuel_request", target_id=row.id,
@@ -574,7 +620,7 @@ async def confirm_received(
     assert_section(user, row.section_id)
     if row.state != "approved":
         detail = (
-            "Wait for the Project Manager to approve the request."
+            "Wait for a manager to approve the request."
             if row.state == "requested"
             else f"This request is {row.state}."
         )

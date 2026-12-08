@@ -8,8 +8,14 @@ export function managementLink(link: string | null | undefined): string | null {
   const parts = path.split("/").filter(Boolean);
   const [root, id] = parts;
   switch (root) {
+    // ADD-37: the deployment page (timeline, figures, actions by permission) is in this app now.
     case "deployments":
-      return id ? `/equipment/shift-work?deployment=${encodeURIComponent(id)}` : "/equipment/shift-work";
+      return id ? `/deployments/${encodeURIComponent(id)}` : "/deployments";
+    case "shift":
+      return `/${parts.join("/")}`;
+    case "attendance":
+    case "crew":
+      return `/shift/${root}`;
     case "cash":
       return id ? `/cash?request=${encodeURIComponent(id)}` : "/cash";
     case "map":
@@ -20,12 +26,12 @@ export function managementLink(link: string | null | undefined): string | null {
     case "fuel":
       if (id === "requests") return "/fuel/requests";
       return id === "reconciliation" ? "/fuel/reconciliation" : "/fuel";
-    // Field records from the supervisor app (role scope v2) live under Project control.
+    // Old Supervisor-app links (role scope v2): the field records now live under Shift (ADD-37).
     case "more":
       // #10: each lands on its own list, not the top of the page.
-      if (id === "problem-reports") return "/project-control#problems";
-      if (id === "requests") return "/project-control#requests";
-      if (id === "inspections") return "/project-control#inspections";
+      if (id === "problem-reports") return "/shift/problem-reports";
+      if (id === "requests") return "/shift/requests";
+      if (id === "inspections") return "/shift/inspections";
       if (id === "corrections") return "/project-control#corrections";
       if (id === "fuel-requests") return "/fuel/requests";
       return "/project-control";

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Id, IsoDate, IsoDateTime, PageParams } from "./common";
 import { EquipmentRef, EstimateValue } from "./deployments";
 import { Notification } from "./notifications";
+import { TaskPlanItem } from "./planning";
 
 /* ------------------------------------------------------------------------------------------ */
 /* Pre-start inspections (supervisor)                                                          */
@@ -176,6 +177,11 @@ export const MyDay = z.object({
   crew_assignment: CrewAssignment.nullish(),
   // CONTRACT-PROPOSAL (CQ-55): #40 when the section's shift actually started.
   shift_started_at: IsoDateTime.nullish(),
+  // CONTRACT-PROPOSAL (CQ-66): ADD-40 whether the worker may clock themselves in (the
+  // employee_self_clock feature flag). Off: the Site manager clocks them in and out.
+  self_clock: z.boolean().nullish(),
+  // CONTRACT-PROPOSAL (CQ-68): ADD-48 what my machine does when today (the excavator task plan).
+  task_plan: z.array(TaskPlanItem).nullish(),
 });
 export type MyDay = z.infer<typeof MyDay>;
 

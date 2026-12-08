@@ -43,7 +43,7 @@ export interface CreateMaterialRecordVariables extends IdempotentVariables {
 export function useCreateMaterialRecordMutation(options?: CommandOptions<MaterialRecord, CreateMaterialRecordVariables>) {
   return useCommand(
     ({ body }, idempotencyKey) => createMaterialRecord(body, { idempotencyKey }),
-    (queryClient) => invalidate(queryClient, queryKeys.production.all(), queryKeys.overview.all()),
+    (queryClient) => invalidate(queryClient, queryKeys.production.all(), queryKeys.overview.all(), queryKeys.stockpiles.all(), queryKeys.productionPlans.all()),
     options,
   );
 }

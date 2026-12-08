@@ -16,10 +16,11 @@ import { SessionProvider } from "./session-provider";
 import { MOCK_API_URL, server } from "./test/setup";
 import { WORKSPACES, workspaceForRole, type WorkspaceId } from "./workspaces";
 
+/** A section-scoped user (ADD-37: only employees are; every Site manager is site-wide). */
 const farai: Me = {
-  id: "usr_farai",
-  name: "Farai Ncube",
-  role: "supervisor",
+  id: "usr_tinashe",
+  name: "Tinashe Dube",
+  role: "employee",
   permissions: ["deployment.release", "attendance.mark"],
   section_ids: ["sec_north"],
   tenant_id: "ten_riverbed",
@@ -49,7 +50,7 @@ function renderApp(workspace: WorkspaceId, path = "/") {
                 <RequirePermission perm="deployment.release" sectionId="sec_south">
                   {(allowed) => <button disabled={!allowed}>Release in South pit</button>}
                 </RequirePermission>
-                <RequirePermission perm="shift.target" fallback={<p>Targets are for the Project Manager</p>}>
+                <RequirePermission perm="shift.target" fallback={<p>Targets are for the Site manager</p>}>
                   <button>Set targets</button>
                 </RequirePermission>
                 <SignOutButton />
@@ -90,38 +91,39 @@ describe("hasPermission", () => {
     expect(hasPermission(farai, "deployment.release", "sec_south")).toBe(false);
     expect(hasPermission(farai, "cash.approve")).toBe(false);
     expect(hasPermission(farai, ["cash.approve", "attendance.mark"])).toBe(true);
-    expect(hasPermission({ ...farai, role: "project_manager" }, "deployment.release", "sec_south")).toBe(true);
+    expect(hasPermission({ ...farai, role: "site_manager" }, "deployment.release", "sec_south")).toBe(true);
     expect(hasPermission(null, "deployment.release")).toBe(false);
   });
 
   it("maps every role to one app", () => {
     expect(workspaceForRole("employee").id).toBe("employee");
-    expect(workspaceForRole("storekeeper").id).toBe("supervisor");
-    expect(workspaceForRole("cashier").id).toBe("supervisor");
-    expect(workspaceForRole("boss").id).toBe("management");
-    expect(workspaceForRole("project_manager").id).toBe("management");
+    // ADD-37: the Supervisor app is retired; these roles all work in Management.
+    expect(workspaceForRole("storekeeper").id).toBe("management");
+    expect(workspaceForRole("cashier").id).toBe("management");
+    expect(workspaceForRole("boss").id).toBe("executive"); // ADD-59
+    expect(workspaceForRole("site_manager").id).toBe("management");
     expect(workspaceForRole("platform_admin").id).toBe("admin");
   });
 });
 
 describe("login and protected routes", () => {
   it("sends a signed-out user to the login page, then back to where they were going", async () => {
-    const router = renderApp("supervisor", "/attendance");
-    expect(await screen.findByRole("heading", { name: "Mine360 Supervisor" })).toBeInTheDocument();
+    const router = renderApp("management", "/attendance");
+    expect(await screen.findByRole("heading", { name: "Mine360 Management" })).toBeInTheDocument();
     expect(router.state.location.search).toBe("?next=%2Fattendance");
-    await signIn("supervisor");
+    await signIn("farai");
     expect(await screen.findByRole("heading", { name: "Attendance" })).toBeInTheDocument();
   });
 
   it("shows the server's error on the form for a wrong password", async () => {
-    renderApp("supervisor");
-    await signIn("supervisor", "wrong");
+    renderApp("management");
+    await signIn("farai", "wrong");
     expect(await screen.findByText("Wrong phone/email or password")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("validates the form before sending", async () => {
-    renderApp("supervisor");
+    renderApp("management");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Enter your phone number or email")).toBeInTheDocument();
@@ -129,12 +131,21 @@ describe("login and protected routes", () => {
   });
 
   it("hides or disables actions by permission and section (INV-20)", async () => {
-    renderApp("supervisor");
-    await signIn("supervisor");
-    expect(await screen.findByRole("button", { name: "Release" })).toBeEnabled();
+    renderApp("management");
+    await signIn("storekeeper");
+    expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Release in South pit" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Set targets" })).not.toBeInTheDocument();
-    expect(screen.getByText("Targets are for the Project Manager")).toBeInTheDocument();
+    expect(screen.getByText("Targets are for the Site manager")).toBeInTheDocument();
+  });
+
+  it("lets a Site manager act in every section (ADD-37)", async () => {
+    renderApp("management");
+    await signIn("farai");
+    expect(await screen.findByRole("button", { name: "Release" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Release in South pit" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Set targets" })).toBeInTheDocument();
   });
 
   it("shows the wrong-workspace screen with a link to the right app", async () => {
@@ -146,13 +157,13 @@ describe("login and protected routes", () => {
   });
 
   it("signs out, and returns to login when the session cannot be refreshed", async () => {
-    renderApp("supervisor");
-    await signIn("supervisor");
+    renderApp("management");
+    await signIn("farai");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByLabelText("Phone or email")).toBeInTheDocument();
 
-    await signIn("supervisor");
+    await signIn("farai");
     await screen.findByRole("heading", { name: "Home" });
     act(() => expireSession());
     await waitFor(() => expect(screen.getByLabelText("Phone or email")).toBeInTheDocument());
@@ -162,14 +173,14 @@ describe("login and protected routes", () => {
 describe("session restore without a connection", () => {
   it("keeps the user (reconnecting) when the refresh gets no answer, then signs in when the signal returns", async () => {
     // Sign in once so the refresh cookie exists, then start a new page load.
-    renderApp("supervisor", "/login");
-    await signIn("supervisor");
+    renderApp("management", "/login");
+    await signIn("farai");
     expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
     cleanup();
     resetSessionForTests();
 
     server.use(http.post(`${MOCK_API_URL}/auth/refresh`, () => HttpResponse.error(), { once: true }));
-    renderApp("supervisor");
+    renderApp("management");
     expect(await screen.findByText(/No connection — you will be signed in again/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Phone or email")).not.toBeInTheDocument();
 
@@ -185,7 +196,7 @@ describe("session restore without a connection", () => {
         HttpResponse.json({ type: "about:blank", title: "Unauthenticated", status: 401, code: "UNAUTHENTICATED", detail: "Sign in again." }, { status: 401 }),
       ),
     );
-    renderApp("supervisor");
+    renderApp("management");
     expect(await screen.findByLabelText("Phone or email")).toBeInTheDocument();
   });
 });

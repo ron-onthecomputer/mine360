@@ -42,6 +42,13 @@ afterEach(() => {
   setOnline(true);
 });
 
+/** ADD-40: the employee_self_clock feature flag (off in the seed). */
+function setSelfClock(enabled: boolean) {
+  const flag = mockApi.runtime.db().featureFlags.find((f) => f.key === "employee_self_clock");
+  if (!flag) throw new Error("employee_self_clock flag missing from the seed");
+  flag.enabled = enabled;
+}
+
 describe("Today", () => {
   it("shows my machine, section, planned times and status", async () => {
     renderApp("/");
@@ -51,6 +58,52 @@ describe("Today", () => {
     expect(screen.getByText("Returned")).toBeInTheDocument();
     expect(screen.getByText("Planned start").nextElementSibling).toHaveTextContent("07:00");
   });
+});
+
+describe("my machine's task plan (ADD-48)", () => {
+  it("shows what EX 01 does when, as the Site manager planned it", async () => {
+    renderApp("/");
+    await signIn("employee");
+    const card = (await screen.findByRole("heading", { name: "My machine's plan" })).closest("section") as HTMLElement;
+    expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "08:15–09:00Scraping / stripping",
+      "09:00–12:30Loading tippers",
+      "12:30–13:15Stockpiling",
+    ]);
+  });
+});
+
+describe("clocked in by the Site manager (ADD-40)", () => {
+  it("has no clock button and shows when the manager clocked me in, as Manual (by them)", async () => {
+    renderApp("/");
+    await signIn("employee");
+    expect(await screen.findByText(/^Clocked in at/)).toHaveTextContent("Clocked in at 06:40");
+    expect(screen.getByText("Manual · by Farai Ncube")).toBeInTheDocument();
+    expect(screen.getByText("Your manager clocks you out at the end of the shift.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Clock (in|out)/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("Get clocked in by your manager")).toBeInTheDocument(); // the day's task
+  });
+
+  it("says I am waiting to be clocked in until the manager does it", async () => {
+    const db = mockApi.runtime.db();
+    db.clockEvents = db.clockEvents.filter((c) => c.id !== "clk_tinashe");
+    renderApp("/");
+    await signIn("employee");
+    expect(await screen.findByText("Waiting to be clocked in by your manager")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Clock (in|out)/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the manager's clock-in in History without a location", async () => {
+    renderApp("/history");
+    await signIn("employee");
+    const manual = await screen.findAllByText("Manual · by Farai Ncube");
+    expect(manual.length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/your phone/).length).toBeGreaterThan(0); // yesterday's own clock-ins
+  });
+});
+
+describe("self clock-in (flag employee_self_clock on)", () => {
+  beforeEach(() => setSelfClock(true));
 
   it("clocks out with the location; outside the boundary it still saves and warns", async () => {
     mockPosition(OUTSIDE);
@@ -59,7 +112,7 @@ describe("Today", () => {
     const before = clockEventsOf("usr_tinashe").length;
     await user.click(await screen.findByRole("button", { name: "Clock out" }));
     expect(await screen.findByText(/outside the site boundary/, { selector: "[data-slot=alert-title]" })).toBeInTheDocument();
-    expect(screen.getByText(/Your supervisor will see that you were outside the site \(accuracy ±15 m\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Your manager will see that you were outside the site \(accuracy ±15 m\)/)).toBeInTheDocument();
     expect(clockEventsOf("usr_tinashe")).toHaveLength(before + 1);
     expect(clockEventsOf("usr_tinashe").at(-1)).toMatchObject({ kind: "out", inside_site: false, accuracy_m: 15 });
   });

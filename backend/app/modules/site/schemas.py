@@ -59,6 +59,8 @@ class OperatingRules(BaseModel):
     pause_delay_after_min: Annotated[int, Field(ge=5, le=480)]
     slow_cycle_threshold_pct: Annotated[int, Field(ge=5, le=300)]
     pm_may_record_fuel_issue: bool
+    # CQ-68 (E6): the site's base tonnes per litre of fuel; null = not set.
+    baseline_t_per_l: Annotated[float, Field(gt=0, le=100)] | None = None
 
 
 class LockedReason(BaseModel):

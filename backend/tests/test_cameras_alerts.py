@@ -39,7 +39,7 @@ async def _set_health(session: AsyncSession, camera_id: str, health: str) -> Non
 
 async def test_cameras_are_listed_as_simulated(client: AsyncClient, riverbed: AsyncSession) -> None:
     """INV-25: the MVP's camera feed is simulated and says so."""
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     cameras = (await client.get("/api/v1/cameras", headers=pm.headers)).json()["items"]
 
@@ -50,7 +50,7 @@ async def test_cameras_are_listed_as_simulated(client: AsyncClient, riverbed: As
 
 
 async def test_observation_filters(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     review = (
         await client.get("/api/v1/cv/observations", params={"status": "needs_review", "limit": 200}, headers=pm.headers)
@@ -79,7 +79,7 @@ async def test_an_accepted_gate_observation_adds_a_camera_departure(
         )
     )  # fmt: skip
     await riverbed.flush()
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     no_machine = await client.post(
         "/api/v1/cv/observations/obs_fl01_gate/review", json={"decision": "accepted"}, headers={**pm.headers, **idem()}
@@ -110,8 +110,8 @@ async def test_an_accepted_gate_observation_adds_a_camera_departure(
 
 
 async def test_notifications_respect_role_and_section(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     tinashe = await demo_sign_in(client, "employee", app="employee")
     nyasha = await demo_sign_in(client, "cashier")
 
@@ -135,7 +135,8 @@ async def test_notifications_respect_role_and_section(client: AsyncClient, river
 
     assert "ntf_11" not in everything  # addressed to the cashier role
     assert "ntf_11" in cashier
-    assert "ntf_01" in everything and "ntf_01" not in north  # South pit
+    # ADD-37: every Site manager is site-wide, so Farai sees the South pit alerts too.
+    assert "ntf_01" in everything and "ntf_01" in north
     assert "ntf_04" in north
     assert employee == []
 
@@ -143,11 +144,11 @@ async def test_notifications_respect_role_and_section(client: AsyncClient, river
 async def test_acknowledging_keeps_the_first_ack(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
 ) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     first = await client.post("/api/v1/notifications/ntf_03/ack", headers={**pm.headers, **idem()})
     clock.advance(timedelta(minutes=5))
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     second = await client.post("/api/v1/notifications/ntf_03/ack", headers={**pm.headers, **idem()})
 
     assert first.json()["acked_at"] == "2026-11-28T05:00:00Z"

@@ -65,14 +65,18 @@ class SeedClock:
 # (id, name, role, sections, job, demo login n or None)
 PEOPLE: list[tuple[str, str, str, tuple[str, ...], str, int | None]] = [
     ("usr_simba", "Simba Mutasa", "boss", (NORTH, SOUTH), "Owner", 1),
-    ("usr_tatenda", "Tatenda Moyo", "project_manager", (NORTH, SOUTH), "Project Manager", 2),
-    ("usr_farai", "Farai Ncube", "supervisor", (NORTH,), "Section Supervisor", 3),
+    # ADD-37: one Site manager role replaces the Project Manager and the section supervisor. Farai is a
+    # second Site manager, so a request one makes can be decided by the other (INV-21).
+    ("usr_tatenda", "Tatenda Moyo", "site_manager", (NORTH, SOUTH), "Site manager", 2),
+    ("usr_farai", "Farai Ncube", "site_manager", (NORTH, SOUTH), "Site manager", 3),
     ("usr_tinashe", "Tinashe Dube", "employee", (NORTH,), "Excavator operator", 4),
     ("usr_chipo", "Chipo Sibanda", "storekeeper", (NORTH, SOUTH), "Storekeeper", 5),
     ("usr_nyasha", "Nyasha Gumbo", "cashier", (NORTH, SOUTH), "Cashier", 6),
     ("usr_tendai", "Tendai Mhlanga", "platform_admin", (), "Mine360 platform team", 7),
+    # ADD-49: the gate guard counts tipper trips per stockpile.
+    ("usr_kudzai", "Kudzai Nhamo", "guard", (NORTH, SOUTH), "Gate guard", 8),
     # Other staff (no sign-in).
-    ("usr_blessing", "Blessing Zulu", "supervisor", (SOUTH,), "Section Supervisor", None),
+    ("usr_blessing", "Blessing Zulu", "site_manager", (NORTH, SOUTH), "Site manager", None),
     ("usr_tafadzwa", "Tafadzwa Chirwa", "employee", (NORTH,), "Loader operator", None),
     ("usr_kuda", "Kudakwashe Marufu", "employee", (NORTH,), "Tipper driver", None),
     ("usr_rumbi", "Rumbidzai Nyathi", "employee", (NORTH,), "Tipper driver", None),
@@ -83,15 +87,16 @@ PEOPLE: list[tuple[str, str, str, tuple[str, ...], str, int | None]] = [
     ("usr_nomsa", "Nomsa Ndlovu", "employee", (SOUTH,), "Tipper driver", None),
 ]
 
-# Sign-in aliases shown by the apps' demo hint: boss, pm, supervisor, employee, storekeeper, cashier, admin.
+# Sign-in aliases shown by the apps' demo hint: boss, manager, farai, employee, storekeeper, cashier, guard, admin.
 ALIASES = {
     "usr_simba": "boss",
-    "usr_tatenda": "pm",
-    "usr_farai": "supervisor",
+    "usr_tatenda": "manager",
+    "usr_farai": "farai",
     "usr_tinashe": "employee",
     "usr_chipo": "storekeeper",
     "usr_nyasha": "cashier",
     "usr_tendai": "admin",
+    "usr_kudzai": "guard",
 }
 
 
@@ -157,7 +162,7 @@ SAFETY_RULES = (
     "Walk around your machine and check it before you start it.",
     "Keep 3 machine lengths from the edge of a pit wall or stockpile.",
     "Stop work and press Safety stop if anything is unsafe. You will never be blamed for it.",
-    "No alcohol or drugs on site. Tell your supervisor if you are not fit to work.",
+    "No alcohol or drugs on site. Tell your manager if you are not fit to work.",
 )
 
 
@@ -192,6 +197,7 @@ async def seed_site(session: AsyncSession, clock: SeedClock) -> None:
             pause_delay_after_min=30,
             slow_cycle_threshold_pct=25,
             pm_may_record_fuel_issue=True,
+            baseline_t_per_l=2,
             role_permissions={role: list(ROLE_PERMISSIONS[role]) for role in ROLES},
             version=1,
             updated_by_name="Tatenda Moyo",
@@ -207,6 +213,9 @@ EX01, FL01, TT01, TT02, EX02, TT03 = "eq_ex01", "eq_fl01", "eq_tt01", "eq_tt02",
 EX01_PROFILE = "op_ex01_v1"
 
 # (id, code, category, make/model, tank L, status, version, home section)
+# ADD-50: the tippers' designed load when full (t).
+TIPPER_LOADS = {"eq_tt01": 20.0, "eq_tt02": 20.0, "eq_tt03": 15.0}
+
 EQUIPMENT: list[tuple[str, str, str, str, float, str, int, str]] = [
     (EX01, "EX 01", "excavator", "CAT 320", 300, "available", 3, NORTH),
     (FL01, "FL 01", "loader", "CAT 950", 250, "deployed", 2, NORTH),
@@ -214,6 +223,9 @@ EQUIPMENT: list[tuple[str, str, str, str, float, str, int, str]] = [
     (TT02, "TT 02", "tipper", "Sinotruk Howo 371", 400, "available", 2, NORTH),
     (EX02, "EX 02", "excavator", "Komatsu PC200", 300, "deployed", 1, SOUTH),
     (TT03, "TT 03", "tipper", "FAW J6", 350, "deployed", 1, SOUTH),
+    # ADD-51: the wash plant and the camp generator use fuel too, so they are in the fuel plan.
+    ("eq_wp01", "WP 01", "wash_plant", "Trommel wash plant 50 t/h", 400, "available", 1, NORTH),
+    ("eq_gen01", "GEN 01", "generator", "Perkins 60 kVA", 200, "available", 1, NORTH),
 ]
 
 
@@ -268,6 +280,7 @@ async def seed_equipment_and_shifts(session: AsyncSession, clock: SeedClock) -> 
             Equipment(
                 id=machine_id, tenant_id=TENANT, site_id=SITE, section_id=section, code=code, category=category,
                 make_model=make_model, tank_capacity_l=tank, status=status, version=version,
+                designed_capacity_t=TIPPER_LOADS.get(machine_id),
             )
         )  # fmt: skip
     await session.flush()
@@ -297,29 +310,40 @@ async def seed_equipment_and_shifts(session: AsyncSession, clock: SeedClock) -> 
     )  # fmt: skip
     await session.flush()
 
-    # (id, employee, kind, time, position, accuracy m, inside)
-    clock_ins: list[tuple[str, str, str, datetime, tuple[float, float], float, bool]] = [
-        ("clk_tinashe", "usr_tinashe", "in", clock.t("06:40"), near_base(40, -25), 8, True),
-        ("clk_tafadzwa", "usr_tafadzwa", "in", clock.t("06:45"), near_base(-30, 12), 11, True),
-        ("clk_kuda", "usr_kuda", "in", clock.t("06:42"), near_base(15, 50), 9, True),
-        ("clk_rumbi", "usr_rumbi", "in", clock.t("06:48"), near_base(-55, -10), 14, True),
-        ("clk_precious", "usr_precious", "in", clock.t("07:35"), near_base(20, 20), 12, True),
-        ("clk_tapiwa", "usr_tapiwa", "in", clock.t("06:30"), near_base(-20, -60), 10, True),
-        # Outside the boundary: still recorded, the supervisor sees the warning.
-        ("clk_nomsa", "usr_nomsa", "in", clock.t("06:33"), (-17.162, 31.004), 35, False),
-        ("clk_tinashe_y", "usr_tinashe", "in", clock.y("06:38"), near_base(35, -20), 9, True),
-        ("clk_tinashe_y_out", "usr_tinashe", "out", clock.y("15:10"), near_base(30, -22), 10, True),
+    # ADD-40: from today the Site manager clocks the crew in (no location; Manual, by the manager).
+    # (id, employee, time, manager id, manager name, seconds until recorded)
+    by_manager: list[tuple[str, str, datetime, str, str, int]] = [
+        ("clk_tinashe", "usr_tinashe", clock.t("06:40"), "usr_farai", "Farai Ncube", 40),
+        ("clk_tafadzwa", "usr_tafadzwa", clock.t("06:45"), "usr_farai", "Farai Ncube", 40),
+        ("clk_kuda", "usr_kuda", clock.t("06:42"), "usr_farai", "Farai Ncube", 40),
+        ("clk_precious", "usr_precious", clock.t("07:35"), "usr_farai", "Farai Ncube", 240),
+        ("clk_tapiwa", "usr_tapiwa", clock.t("06:30"), "usr_blessing", "Blessing Zulu", 40),
+        ("clk_nomsa", "usr_nomsa", clock.t("06:33"), "usr_blessing", "Blessing Zulu", 40),
     ]
-    for event_id, employee, kind, at, (lat, lon), accuracy, inside in clock_ins:
+    for event_id, employee, at, manager_id, manager, recorded_after in by_manager:
         session.add(
             ClockEvent(
-                id=event_id, tenant_id=TENANT, site_id=SITE, employee_id=employee, kind=kind, occurred_at=at,
-                recorded_at=at + timedelta(seconds=3), lat=lat, lon=lon, accuracy_m=accuracy, inside_site=inside,
+                id=event_id, tenant_id=TENANT, site_id=SITE, employee_id=employee, kind="in", occurred_at=at,
+                recorded_at=at + timedelta(seconds=recorded_after), method="supervisor",
+                recorded_by_id=manager_id, recorded_by_name=manager,
+            )
+        )  # fmt: skip
+    # Yesterday, before ADD-40: Tinashe clocked himself in and out on his phone.
+    # (id, kind, time, position, accuracy m)
+    own_phone: list[tuple[str, str, datetime, tuple[float, float], float]] = [
+        ("clk_tinashe_y", "in", clock.y("06:38"), near_base(35, -20), 9),
+        ("clk_tinashe_y_out", "out", clock.y("15:10"), near_base(30, -22), 10),
+    ]
+    for event_id, kind, at, (lat, lon), accuracy in own_phone:
+        session.add(
+            ClockEvent(
+                id=event_id, tenant_id=TENANT, site_id=SITE, employee_id="usr_tinashe", kind=kind, occurred_at=at,
+                recorded_at=at + timedelta(seconds=3), lat=lat, lon=lon, accuracy_m=accuracy, inside_site=True,
                 method="app",
             )
         )  # fmt: skip
 
-    # (employee, status, marked by, time, reason). Rumbidzai clocked in but is not marked yet.
+    # (employee, status, marked by, time, reason). Rumbidzai is not clocked in or marked yet.
     marks: list[tuple[str, str, str, str, str | None]] = [
         ("usr_tinashe", "present", "Farai Ncube", "06:50", None),
         ("usr_tafadzwa", "present", "Farai Ncube", "06:50", None),

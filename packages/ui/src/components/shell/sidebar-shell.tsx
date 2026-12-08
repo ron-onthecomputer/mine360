@@ -377,6 +377,13 @@ export function ManagementShell(
   return <SidebarShell workspaceName="Management" {...props} />;
 }
 
+/** ADD-59: the Boss's Executive portal (desktop-first, read-heavy, with his decisions). */
+export function ExecutiveShell(
+  props: Omit<SidebarShellProps, "workspaceName" | "density">,
+) {
+  return <SidebarShell workspaceName="Executive" {...props} />;
+}
+
 /** Desktop shell for the Mine360 platform team. */
 export function AdminShell(
   props: Omit<SidebarShellProps, "workspaceName" | "notifications" | "density">,

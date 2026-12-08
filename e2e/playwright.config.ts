@@ -28,7 +28,8 @@ export default defineConfig({
     locale: "en-ZW",
   },
   projects: [
-    ...apps.map((app) => ({
+    // ADD-37: the retired Supervisor app is only a "moved" page (checked in workspaces.spec.ts).
+    ...apps.filter((app) => app.name !== "supervisor").map((app) => ({
       name: app.name,
       testIgnore: CROSS_APP,
       use: { ...app.device, baseURL: `http://localhost:${app.port}` },

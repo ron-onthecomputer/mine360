@@ -1,4 +1,4 @@
-import { addMoney, compareMoney, isZeroMoney, subtractMoney, zeroMoney, type Attendance, type CashRequest, type Deployment, type Page } from "@mine360/schemas";
+import { addMoney, compareMoney, isZeroMoney, subtractMoney, zeroMoney, type Attendance, type CashRequest, type ClockEvent, type Deployment, type Page } from "@mine360/schemas";
 import { isSiteWide } from "./auth";
 import { harareDate, harareTime } from "./clock";
 import { problem } from "./problems";
@@ -97,17 +97,35 @@ export function insideSite(lat: number, lon: number): boolean {
   return distanceKm(PLACES.baseCamp, { lat, lon }) <= SITE_RADIUS_KM;
 }
 
-/** Attendance with the day's clock-in attached and any mismatch explained. */
+/** ADD-40: a feature flag for this tenant (a tenant row wins over the global one); missing = off. */
+export function flagEnabled(db: MockDb, key: string, tenantId: string): boolean {
+  const rows = db.featureFlags.filter((f) => f.key === key && (f.tenant_id === null || f.tenant_id === tenantId));
+  return (rows.find((f) => f.tenant_id === tenantId) ?? rows[0])?.enabled ?? false;
+}
+
+/** The worker's clock events on a shift's date, oldest first. */
+export function clockEventsOnDate(db: MockDb, employeeId: string, date: string): ClockEvent[] {
+  return db.clockEvents
+    .filter((c) => c.employee_id === employeeId && harareDate(new Date(c.occurred_at)) === date)
+    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+}
+
+/**
+ * Attendance with the day's first clock-in and last clock-out attached and any mismatch explained.
+ * A manager's clock-in has no location (inside_site null), so it is never "outside" (ADD-40).
+ */
 export function attendanceView(db: MockDb, row: AttendanceRow): Attendance {
   const shift = db.shifts.find((s) => s.id === row.shift_id);
-  const clockIn = db.clockEvents
-    .filter((c) => c.employee_id === row.employee_id && c.kind === "in" && shift && harareDate(new Date(c.occurred_at)) === shift.date)
-    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))[0];
+  const events = shift ? clockEventsOnDate(db, row.employee_id, shift.date) : [];
+  const clockIn = events.find((c) => c.kind === "in");
+  const last = events.at(-1);
+  const clockOut = last?.kind === "out" ? last : null;
+  const outside = clockIn?.inside_site === false;
   let mismatch: string | null = null;
-  if (row.status === null) mismatch = clockIn && !clockIn.inside_site ? "Clock-in was outside the site boundary" : null;
+  if (row.status === null) mismatch = outside ? "Clock-in was outside the site boundary" : null;
   else if ((row.status === "present" || row.status === "late") && !clockIn) mismatch = "Marked present but no clock-in recorded";
   else if (row.status === "absent" && clockIn) mismatch = "Marked absent but clocked in";
-  else if (clockIn && !clockIn.inside_site) mismatch = "Clock-in was outside the site boundary";
+  else if (outside) mismatch = "Clock-in was outside the site boundary";
   return {
     employee: { id: row.employee_id, name: personName(db, row.employee_id) },
     shift_id: row.shift_id,
@@ -116,6 +134,8 @@ export function attendanceView(db: MockDb, row: AttendanceRow): Attendance {
     marked_by_name: row.marked_by_name,
     marked_at: row.marked_at,
     clock_in: clockIn ?? null,
+    clock_out: clockOut,
+    job: db.people.find((p) => p.id === row.employee_id)?.job ?? null,
     mismatch,
   };
 }

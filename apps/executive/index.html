@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="The owner's view of Riverbed: day, week and month summaries, who ran each machine, cash against the budget, the plan and the decisions waiting." />
+    <title>Mine360 Executive</title>
+    <script>
+      // Apply the saved theme before first paint (same key as ThemeProvider) to avoid a flash.
+      (function () {
+        // The Boss also reads this on a phone or tablet: touch screens get the 44px touch density.
+        try {
+          if (matchMedia("(pointer: coarse)").matches) document.documentElement.setAttribute("data-density", "touch");
+        } catch (e) {}
+        try {
+          var t = localStorage.getItem("mine360-theme") || "light";
+          var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

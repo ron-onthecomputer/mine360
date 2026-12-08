@@ -113,9 +113,9 @@ export function NewProfileForm({ equipment, current, checkerName, onDone }: NewP
       {tankMismatch ? (
         <Alert variant="warning" role="alert">
           <ShieldAlertIcon aria-hidden="true" />
-          <AlertTitle>Tank size does not match the machine register — the Project Manager must resolve it</AlertTitle>
+          <AlertTitle>Tank size does not match the machine register — a Site manager must resolve it in the register</AlertTitle>
           <AlertDescription>
-            {tankMismatch} The register keeps {equipment.tank_capacity_l} L until the Project Manager checks the machine and corrects the
+            {tankMismatch} The register keeps {equipment.tank_capacity_l} L until a Site manager checks the machine and corrects the
             register. These figures were not saved.
           </AlertDescription>
         </Alert>

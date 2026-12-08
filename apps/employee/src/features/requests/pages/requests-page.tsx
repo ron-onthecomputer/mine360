@@ -49,7 +49,7 @@ function NewRequestForm({ sectionId }: { sectionId: string }) {
     const body: CreateShiftRequestRequest = { section_id: v.section_id, kind: v.kind, note: v.note, ...(value ? { estimated_value: value } : {}) };
     try {
       await submit.run(body, (idempotencyKey) => mutation.mutateAsync({ body, idempotencyKey }));
-      toast.success("Request sent to your supervisor");
+      toast.success("Request sent to your manager");
       submit.reset();
       form.reset({ section_id: sectionId, kind: undefined, for_employee_id: "", note: "", estimated_amount: "", currency: "USD", needs_employee: false });
     } catch (error) {

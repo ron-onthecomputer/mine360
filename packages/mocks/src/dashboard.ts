@@ -318,7 +318,7 @@ export function computeDashboard(
         kind: "unconfirmed_driver",
         title: `${m.code} is moving without a confirmed driver`,
         detail: `${detail} Who is in the cab needs a cab sensor (hardware).`,
-        link: "/crew",
+        link: "/shift/crew",
         notification_id: null,
         section_id: m.section_id,
         occurred_at: nowIso,

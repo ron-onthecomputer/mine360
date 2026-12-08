@@ -181,3 +181,29 @@ describe("photo sizing", () => {
     expect(fitWithin(800, 600)).toEqual({ width: 800, height: 600 });
   });
 });
+
+describe("ordered trip counts (ADD-49)", () => {
+  it("never sends an undo before the tap it reverses, while that tap waits to be retried", async () => {
+    const sent: string[] = [];
+    let failTap = true;
+    const send: SendItem = async (item) => {
+      if (item.endpoint === "trip-counts" && item.payload.kind === "trip" && failTap) {
+        failTap = false;
+        throw new ProblemError({ type: "about:blank", title: "Down", status: 503, code: "UNAVAILABLE", detail: "Try later" });
+      }
+      sent.push(`${item.endpoint}:${item.endpoint === "trip-counts" ? item.payload.kind : "report"}`);
+      return { id: `srv_${item.id}` };
+    };
+    const outbox = outboxFor("usr_kudzai", { send, backoff: { initialMs: 60_000 } });
+    const tap = { client_id: uuidv7(), pile_id: "pile_hg1", kind: "trip" as const, tapped_at: new Date().toISOString() };
+    await outbox.enqueue("trip-counts", tap, "+1 trip HG-1");
+    await outbox.enqueue("trip-counts", { client_id: uuidv7(), pile_id: "pile_hg1", kind: "undo", reverses_client_id: tap.client_id, tapped_at: new Date().toISOString() }, "Undo HG-1");
+    await outbox.enqueue("problem-reports", problem(), "Report");
+    await outbox.engine.syncNow();
+
+    // The report is not held up; the undo waits behind the failed tap.
+    expect(sent).toEqual(["problem-reports:report"]);
+    await outbox.engine.syncNow(true);
+    expect(sent).toEqual(["problem-reports:report", "trip-counts:trip", "trip-counts:undo"]);
+  });
+});

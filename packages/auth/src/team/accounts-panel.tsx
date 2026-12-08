@@ -262,7 +262,7 @@ function AccountEditor({
           description={
             managesAll
               ? undefined
-              : "You add employees to your own sections. The Project Manager creates supervisors and every other position."
+              : "You add employees to your own sections. A Site manager creates every other position."
           }
         >
           {managesAll ? (
@@ -818,8 +818,8 @@ export function AccountsPanel({
         </div>
         {managesAll ? null : (
           <p className="text-sm text-muted-foreground">
-            You manage the employees of your sections. The Project Manager
-            manages supervisors and every other account.
+            You manage the employees of your sections. A Site manager manages
+            every other account.
           </p>
         )}
       </div>

@@ -17,6 +17,7 @@ import {
 } from "@mine360/ui";
 import { CalendarXIcon, CircleCheckIcon, CircleDashedIcon, HardHatIcon, LogOutIcon, CircleXIcon, ClockIcon, DownloadIcon, PlaneIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo } from "react";
+import { ClockTime } from "../../shared/components/clock-time";
 import { PeriodPicker } from "../../shared/components/period-picker";
 import { periodToParams, usePeriodParam } from "../../shared/hooks/use-period-param";
 
@@ -138,15 +139,7 @@ function TodayAttendance() {
     att.accessor((a) => a.clock_in?.occurred_at ?? "", {
       id: "clock_in",
       header: "Clock-in",
-      cell: (c) => {
-        const ci = c.row.original.clock_in;
-        if (!ci) return <span className="text-muted-foreground">No clock-in</span>;
-        return (
-          <span>
-            {formatHarare(ci.occurred_at, "time")} · {ci.inside_site ? "inside the site" : "outside the site"} (±{ci.accuracy_m} m)
-          </span>
-        );
-      },
+      cell: (c) => <ClockTime event={c.row.original.clock_in} empty="No clock-in" />,
     }),
     att.accessor((a) => a.marked_by_name ?? "", { id: "marked_by", header: "Marked by", cell: (c) => c.getValue() || <span className="text-muted-foreground">—</span> }),
     att.accessor((a) => a.mismatch ?? "", {

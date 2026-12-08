@@ -8,12 +8,12 @@ import {
   DecimalString,
   isPositiveMoney,
   ReceiptDecisionRequest,
-  zeroMoney,
   type CashRequest,
   type Money,
   type Receipt,
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
+import { approvedAmount, openCashRequest } from "../budget";
 import { assertSection, canSeeSection, paginate, recomputeCash } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
 import { created, ok, type AuthedRouteRequest, type Router } from "../route";
@@ -81,11 +81,6 @@ async function fileUrl(file: Blob): Promise<string> {
   return typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : "about:blank";
 }
 
-/** The last approved amount (approval may lower the requested amount). */
-function approvedAmount(request: CashRequest): Money {
-  return [...request.events].reverse().find((e) => e.kind === "approved")?.amount ?? request.amount;
-}
-
 export function cashHandlers(r: Router): HttpHandler[] {
   const action =
     (handle: (req: AuthedRouteRequest, request: CashRequest, input: CashActionRequest) => void) =>
@@ -114,6 +109,7 @@ export function cashHandlers(r: Router): HttpHandler[] {
       return ok(paginate(items, url));
     }),
 
+    // ADD-39: within the remaining approved budget it is approved at once; otherwise it waits for the Boss.
     r.post("/cash-requests", { permission: "cash.request" }, ({ ctx, body, user }) => {
       const db = ctx.db();
       const input = parseBody(CreateCashRequestRequest, body);
@@ -121,25 +117,11 @@ export function cashHandlers(r: Router): HttpHandler[] {
       if (!isPositiveMoney(input.amount)) {
         throw problem("VALIDATION_ERROR", "The amount must be more than zero.", [{ field: "amount.amount", message: "Must be more than zero" }]);
       }
-      const zero = zeroMoney(input.amount.currency);
-      const request: CashRequest = {
-        id: ctx.newId("cr"),
-        section_id: input.section_id,
-        requested_by_name: user.person.name,
-        purpose: input.purpose.trim(),
-        amount: input.amount,
-        state: "requested",
-        released: zero,
-        verified: zero,
-        returned: zero,
-        unexplained: zero,
-        events: [],
-        receipts: [],
-      };
-      addCashEvent(ctx, request, "requested", user, input.amount);
-      db.cashRequests.push(request);
-      db.cashRequesters[request.id] = user.person.id;
-      return created(recomputeCash(request));
+      const request = openCashRequest(ctx, {
+        section_id: input.section_id, purpose: input.purpose, amount: input.amount, category: input.category,
+        requested_by: { id: user.person.id, name: user.person.name }, requested_at: ctx.clock().toISOString(),
+      });
+      return created(request);
     }),
 
     r.post(

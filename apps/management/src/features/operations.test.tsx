@@ -9,7 +9,7 @@ const rowOf = (el: HTMLElement) => el.closest("tr") as HTMLElement;
 describe("Cameras", () => {
   it("shows each camera's health, last frame, machine and the Simulated badge", async () => {
     renderApp("/cameras");
-    await signIn("pm");
+    await signIn("manager");
     const ex02 = await screen.findByRole("region", { name: "EX 02 scoop camera" });
     expect(within(ex02).getByText("Stale")).toBeInTheDocument();
     expect(within(ex02).getByText("EX 02")).toBeInTheDocument();
@@ -22,7 +22,7 @@ describe("Cameras", () => {
 
   it("suspends operator-delay alerts while a camera is offline or stale (INV-14)", async () => {
     renderApp("/cameras");
-    await signIn("pm");
+    await signIn("manager");
     const banner = await screen.findByRole("alert", { name: "Camera problem" });
     expect(banner).toHaveTextContent("operator-delay alerts are suspended");
     expect(banner).toHaveTextContent("EX 02 scoop camera — stale");
@@ -41,14 +41,14 @@ describe("Cameras", () => {
       ),
     );
     renderApp("/cameras");
-    await signIn("pm");
+    await signIn("manager");
     await screen.findByRole("region", { name: "Base gate camera" });
     expect(screen.queryByRole("alert", { name: "Camera problem" })).not.toBeInTheDocument();
   });
 
   it("requires a machine before accepting an unidentified departure, then accepts it", async () => {
     renderApp("/cameras?focus=review");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     const item = await screen.findByRole("form", { name: /^Review: Departure at/ });
     expect(item).toHaveTextContent("58 %");
     await user.click(within(item).getByRole("button", { name: "Accept" }));
@@ -82,7 +82,7 @@ describe("Cameras", () => {
       }),
     );
     renderApp("/cameras");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     const item = (await screen.findAllByRole("form", { name: /^Review: Scoop cycle/ }))[0] as HTMLElement;
     await user.click(within(item).getByRole("button", { name: "Reject" }));
     expect(await within(item).findByText("Not saved")).toBeInTheDocument();
@@ -94,7 +94,7 @@ describe("Cameras", () => {
 
   it("disables review decisions offline with 'Needs connection' (INV-23)", async () => {
     renderApp("/cameras");
-    await signIn("pm");
+    await signIn("manager");
     const item = await screen.findByRole("form", { name: /^Review: Departure at/ });
     setOnline(false);
     const buttons = within(item).getAllByRole("button", { name: "Needs connection" });
@@ -108,13 +108,13 @@ describe("Cameras", () => {
     await signIn("boss");
     const item = await screen.findByRole("form", { name: /^Review: Departure at/ });
     expect(within(item).queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
-    expect(within(item).getByText("Waiting for the Project Manager to review.")).toBeInTheDocument();
+    expect(within(item).getByText("Waiting for a Site manager to review.")).toBeInTheDocument();
     expect(screen.getByText("Camera calibration · Roadmap")).toBeInTheDocument();
   });
 
   it("filters the observations table by status", async () => {
     renderApp("/cameras");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     const table = await screen.findByRole("table", { name: "Camera observations" });
     await user.selectOptions(screen.getByLabelText("Status"), "rejected");
     await waitFor(() => expect(within(table).getAllByText("Rejected").length).toBe(4));
@@ -125,7 +125,7 @@ describe("Cameras", () => {
 describe("Fuel", () => {
   it("shows tanks with the book balance and the last count as separate figures", async () => {
     renderApp("/fuel");
-    await signIn("pm");
+    await signIn("manager");
     const main = await screen.findByRole("region", { name: "Main diesel tank" });
     expect(main).toHaveTextContent(/Book balance \(ledger\)\s*7.?465\sL/);
     expect(main).toHaveTextContent(/Last count \(dip\):\s*7.?965\sL/);
@@ -134,7 +134,7 @@ describe("Fuel", () => {
 
   it("requires the machine for an issue and adds it to the ledger", async () => {
     renderApp("/fuel/ledger");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "Record issue" }));
     const form = await screen.findByRole("form", { name: "Record a fuel issue" });
     await user.type(within(form).getByLabelText("Litres issued (L)"), "50");
@@ -154,7 +154,7 @@ describe("Fuel", () => {
 
   it("maps a server refusal back onto the litres field", async () => {
     renderApp("/fuel/ledger");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "Record issue" }));
     const form = await screen.findByRole("form", { name: "Record a fuel issue" });
     await user.selectOptions(within(form).getByLabelText(/From tank/), "Mobile bowser");
@@ -174,7 +174,7 @@ describe("Fuel", () => {
 
   it("records a dip count; the difference appears as a count adjustment", async () => {
     renderApp("/fuel/ledger");
-    const user = await signIn("pm");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "Record count" }));
     const form = await screen.findByRole("form", { name: "Record a dip count" });
     await user.type(within(form).getByLabelText("Litres counted (L)"), "7400");
@@ -196,7 +196,7 @@ describe("Fuel", () => {
 
   it("keeps issued, field-recorded, estimated and sensor as separate columns and highlights variances (INV-18)", async () => {
     renderApp("/fuel/reconciliation");
-    await signIn("pm");
+    await signIn("manager");
     const table = await screen.findByRole("table", { name: "Fuel reconciliation" });
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent ?? "");
     expect(headers).toEqual(expect.arrayContaining(["Issued (L)", "Field-recorded (L)", "Sensor (L)"]));
@@ -211,23 +211,26 @@ describe("Fuel", () => {
 
 describe("Production", () => {
   it("shows each stage separately with the fed → processed gap needing explanation (INV-16)", async () => {
-    renderApp("/production");
-    await signIn("pm");
+    renderApp("/production/funnel");
+    await signIn("manager");
     const funnel = await screen.findByRole("list", { name: "Material stages in order" });
     const stage = (name: string) => within(funnel).getByText(name).closest("li") as HTMLElement;
-    expect(stage("Delivered to the plant")).toHaveTextContent(/520\st/);
+    expect(stage("Stockpiled")).toHaveTextContent(/520\st/);
+    // ADD-45: loading to tippers is its own stage; not recorded here, so it shows as such (INV-10).
+    expect(stage("Loaded to tippers")).toHaveTextContent(/Not recorded/);
     expect(stage("Fed to the plant")).toHaveTextContent(/520\st/);
     expect(stage("Processed")).toHaveTextContent(/500\st/);
     expect(stage("Gold recovered")).toHaveTextContent(/36\sg/);
     const gap = funnel.querySelector('[data-gap="less"]') as HTMLElement;
     expect(gap).toHaveTextContent(/20\st less processed than fed to the plant — needs explanation/);
-    expect(funnel.querySelectorAll('[data-gap="none"]')).toHaveLength(2);
+    expect(funnel.querySelectorAll('[data-gap="none"]')).toHaveLength(1); // stockpiled → fed
+    expect(funnel.querySelectorAll('[data-gap="unknown"]')).toHaveLength(2); // around the unrecorded loading
     expect(document.body.textContent).not.toMatch(/camera (count|estimate)s? (of )?gold/i);
   });
 
   it("states the cost per processed tonne with the included cost categories", async () => {
-    renderApp("/production");
-    await signIn("pm");
+    renderApp("/production/funnel");
+    await signIn("manager");
     const card = await screen.findByRole("region", { name: "Cost per processed tonne" });
     const included = await within(card).findByRole("list", { name: "Included costs" });
     expect(included).toHaveTextContent("Cash spend: verified receipts");
@@ -237,8 +240,8 @@ describe("Production", () => {
   });
 
   it("lists records with method and confirmer, and adds a new stage record", async () => {
-    renderApp("/production");
-    const user = await signIn("pm");
+    renderApp("/production/funnel");
+    const user = await signIn("manager");
     const table = await screen.findByRole("table", { name: "Material records" });
     const processed = rowOf(await within(table).findByText("Plant throughput meter"));
     expect(within(processed).getByText("Tatenda Moyo")).toBeInTheDocument();
@@ -258,7 +261,7 @@ describe("Production", () => {
   });
 
   it("hides the add form from a boss (INV-20)", async () => {
-    renderApp("/production");
+    renderApp("/production/funnel");
     await signIn("boss");
     await screen.findByRole("table", { name: "Material records" });
     expect(screen.queryByRole("button", { name: "Add record" })).not.toBeInTheDocument();

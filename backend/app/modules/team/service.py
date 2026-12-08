@@ -92,7 +92,7 @@ async def create_account(
         raise Problem("FORBIDDEN", "Mine360 platform accounts are created by the Mine360 team.")
     if not _manages_all(user) and body.role != "employee":
         # ADD-22: supervisors create employees only, never another supervisor or anyone senior.
-        raise Problem("FORBIDDEN", "You can create employee accounts only. The Project Manager creates the others.")
+        raise Problem("FORBIDDEN", "You can create employee accounts only. A Site manager creates the others.")
     errors = await _check_sections(session, user, body.section_ids)
     if not body.section_ids and body.role not in SITE_WIDE_ROLES:
         errors.append(FieldError(field="section_ids", message="Choose at least one section"))
@@ -181,7 +181,7 @@ async def update_account(
         if body.role == "platform_admin":
             raise Problem("FORBIDDEN", "Mine360 platform accounts are managed by the Mine360 team.")
         if not _manages_all(user):
-            raise Problem("FORBIDDEN", "Only the Project Manager changes a person's position.")
+            raise Problem("FORBIDDEN", "Only a Site manager changes a person's position.")
     if body.section_ids is not None:
         errors += await _check_sections(session, user, body.section_ids)
         role = body.role or row.role

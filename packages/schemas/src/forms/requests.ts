@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BUDGET_CATEGORIES } from "../budget";
 import { CashActionRequest } from "../cash";
 import { OperatingRules, UpdateRolePermissionsRequest } from "../people-settings";
 import { CloseShiftRequest, CreateChecklistRequest, CreateInspectionRequest } from "../field-work";
@@ -243,6 +244,13 @@ export const OperatingRulesForm = OperatingRules.extend({
   pause_delay_after_min: formNumber("Enter minutes").pipe(z.number().int("Whole minutes").min(5, "At least 5 min").max(480, "At most 480 min")),
   slow_cycle_threshold_pct: formNumber("Enter a percentage").pipe(z.number().int("Whole percent").min(5, "At least 5 %").max(300, "At most 300 %")),
   pm_may_record_fuel_issue: z.boolean(),
+  // E6: empty = no baseline.
+  baseline_t_per_l: z
+    .number({ error: "Enter tonnes per litre" })
+    .refine((n) => Number.isFinite(n), "Enter tonnes per litre")
+    .refine((n) => n > 0, "More than 0")
+    .refine((n) => n <= 100, "At most 100 t/L")
+    .nullable(),
 });
 export type OperatingRulesForm = z.input<typeof OperatingRulesForm>;
 export type OperatingRulesFormValues = z.output<typeof OperatingRulesForm>;
@@ -254,6 +262,8 @@ export type RolePermissionsForm = z.infer<typeof RolePermissionsForm>;
 /** A supervisor's cash request for one of their sections (INV-17: request, approval, release stay apart). */
 export const CashRequestForm = z.object({
   section_id: z.string().min(1, "Choose the section"),
+  // ADD-39: the budget category decides whether it is approved at once (within budget) or waits for the Boss.
+  category: z.enum(BUDGET_CATEGORIES, { error: "Choose what the cash is for" }),
   purpose: z.string().trim().min(3, "Say what the cash is for").max(300, "Keep it under 300 characters"),
   amount: z
     .string()
@@ -302,3 +312,16 @@ export const GoldSaleForm = z.object({
   reference: z.string().trim().max(60, "Keep it under 60 characters"),
 });
 export type GoldSaleForm = z.infer<typeof GoldSaleForm>;
+
+/* ------------------------------ the Boss's decisions (ADD-59) ------------------------------ */
+
+/**
+ * The Executive portal's decision on a budget line, cash over budget or fuel beyond the plan:
+ * approving takes an optional note, rejecting needs a reason (the history keeps who and why, INV-21).
+ */
+export const BossDecisionForm = z
+  .object({ decision: z.enum(["approve", "reject"]), note: z.string().trim().max(500, "Keep it under 500 characters") })
+  .superRefine((v, ctx) => {
+    if (v.decision === "reject" && v.note.length < 3) ctx.addIssue({ code: "custom", path: ["note"], message: "Say why it is rejected" });
+  });
+export type BossDecisionForm = z.infer<typeof BossDecisionForm>;

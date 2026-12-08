@@ -6,7 +6,7 @@ import {
   type Correction,
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
-import { assertSection, byNewest, paginate } from "../helpers";
+import { assertSection, byNewest, canSeeSection, paginate } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
 import { created, ok, type Router } from "../route";
 import type { AuthedUser, MockDb } from "../types";
@@ -48,7 +48,7 @@ const EVENT_LABELS: Record<string, string> = {
   fuel_added: "Fuel added", finished: "Finished", returned: "Returned", cancelled: "Cancelled",
 };
 const STAGE_LABELS: Record<string, string> = {
-  excavated: "Excavated", delivered: "Delivered", plant_fed: "Plant fed", processed: "Processed", gold_recovered: "Gold recovered",
+  excavated: "Excavated", loaded_to_tipper: "Loaded to tippers", stockpiled: "Stockpiled", plant_fed: "Plant fed", processed: "Processed", gold_recovered: "Gold recovered",
 };
 const FUEL_LABELS: Record<string, string> = { delivery: "Fuel delivery", issue: "Fuel issue", count_adjustment: "Fuel count" };
 
@@ -92,7 +92,8 @@ function canSeeCorrection(db: MockDb, user: AuthedUser, correction: Correction):
   if (db.correctionRequesters[correction.id] === user.person.id) return true;
   if (!user.permissions.includes("correction.decide")) return false;
   const target = findTarget(db, correction.target_type, correction.target_id);
-  return !target?.sectionId || user.person.role !== "supervisor" || user.person.section_ids.includes(target.sectionId);
+  // Site-wide deciders see every section; anyone else only their own (ADD-37: the Site manager is site-wide).
+  return !target?.sectionId || canSeeSection(user, target.sectionId);
 }
 
 export function correctionHandlers(r: Router): HttpHandler[] {
@@ -162,7 +163,7 @@ export function correctionHandlers(r: Router): HttpHandler[] {
       const correction = db.corrections.find((c) => c.id === params.id);
       if (!correction) throw notFound("Correction");
       const target = findTarget(db, correction.target_type, correction.target_id);
-      if (target?.sectionId && user.person.role === "supervisor") assertSection(db, user, target.sectionId);
+      if (target?.sectionId) assertSection(db, user, target.sectionId);
       const input = parseBody(CorrectionDecisionRequest, body);
       // INV-21: a requester cannot approve (or reject) their own request.
       if (db.correctionRequesters[correction.id] === user.person.id) {

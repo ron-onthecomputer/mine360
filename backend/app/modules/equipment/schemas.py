@@ -25,10 +25,12 @@ class EquipmentOut(BaseModel):
     section_id: str | None = None
     # CQ-60 (ADD-27): diesel or petrol.
     fuel_type: Literal["diesel", "petrol"] | None = None
+    # CQ-69 (ADD-50): a tipper's designed carry capacity when full (t).
+    designed_capacity_t: Annotated[float, Field(gt=0)] | None = None
 
 
 EquipmentCategory = Literal[
-    "excavator", "loader", "tipper", "dozer", "grader", "water_bowser", "generator", "pump", "other"
+    "excavator", "loader", "tipper", "dozer", "grader", "water_bowser", "generator", "pump", "wash_plant", "other"
 ]  # fmt: skip
 EquipmentCode = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=2, max_length=16, pattern=r"^[A-Za-z0-9][A-Za-z0-9 -]*$")
@@ -44,6 +46,14 @@ class CreateEquipmentRequest(BaseModel):
     tank_capacity_l: Annotated[float, Field(gt=0)]
     section_id: str | None = None
     fuel_type: Literal["diesel", "petrol"] = "diesel"
+    # CQ-69 (ADD-50): required for a tipper.
+    designed_capacity_t: Annotated[float, Field(gt=0, le=100)] | None = None
+
+
+class SetCarryCapacityRequest(BaseModel):
+    """CQ-69 (ADD-50): an existing tipper's designed carry capacity."""
+
+    designed_capacity_t: Annotated[float, Field(gt=0, le=100)]
 
 
 class OperatingProfileOut(BaseModel):

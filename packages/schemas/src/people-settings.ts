@@ -60,6 +60,9 @@ export const OperatingRules = z.object({
   slow_cycle_threshold_pct: z.number().int().min(5).max(300),
   /** SCP-07: the Project Manager may record fuel issues (the Fuel Controller always may). */
   pm_may_record_fuel_issue: z.boolean(),
+  // CONTRACT-PROPOSAL (CQ-68): E6 the site's base tonnes per litre of fuel (e.g. 3 t/L): prefills the
+  // production plan's tonnes from its litres and flags days below it. Null = not set.
+  baseline_t_per_l: z.number().positive().max(100).nullish(),
 });
 export type OperatingRules = z.infer<typeof OperatingRules>;
 

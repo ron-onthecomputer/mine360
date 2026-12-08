@@ -24,7 +24,7 @@ export interface PersistedState {
 }
 
 // 9: accounts and chat. 8: safety rules. 7: shift kinds, hours and targets. 6: request escalation, photos and delay notes. 5: platform admin data (tenants, users, flags), scenarios and the camera script.
-const STATE_VERSION = 11;
+const STATE_VERSION = 14; // 12: manager clock-in (ADD-40) and budget plans (ADD-38); 13: production plan (Phase 4)
 
 function seedFor(clock: Clock, scenario: MockScenario): MockDb {
   const db = createSeed(clock);

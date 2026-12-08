@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-EstimateKind = Literal["expected", "camera_estimate", "gps_estimate", "forecast", "measured"]
+EstimateKind = Literal["expected", "camera_estimate", "gps_estimate", "count_estimate", "forecast", "measured"]
 
 
 class EstimateValue(BaseModel):

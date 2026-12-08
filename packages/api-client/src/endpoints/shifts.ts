@@ -2,11 +2,13 @@ import { z } from "zod";
 import {
   Attendance,
   ClockEvent,
+  ClockEventBatch,
   Paginated,
   Section,
   OnDutyRow,
   Shift,
   type ClockEventListParams,
+  type CreateClockEventBatchRequest,
   type CreateClockEventRequest,
   type CreateShiftRequest,
   type SetShiftTargetsRequest,
@@ -62,6 +64,11 @@ export function updateAttendance(
 
 export function createClockEvent(body: CreateClockEventRequest, options?: RequestOptions) {
   return call("POST /clock-events", ClockEvent, { ...requestConfig(options), method: "post", url: "/clock-events", data: body });
+}
+
+/** ADD-41: a Site manager clocks several workers in at once (all or nothing). Needs the server (INV-23). */
+export function createClockEventBatch(body: CreateClockEventBatchRequest, options?: RequestOptions) {
+  return call("POST /clock-events/batch", ClockEventBatch, { ...requestConfig(options), method: "post", url: "/clock-events/batch", data: body });
 }
 
 export function listClockEvents(params?: ClockEventListParams, options?: RequestOptions) {

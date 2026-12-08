@@ -128,7 +128,7 @@ describe("simulated positions WebSocket", () => {
   it("sends a snapshot first, then position deltas", async () => {
     const clock = { now: T0 };
     const api = makeApi(clock);
-    const token = await login(api, "pm");
+    const token = await login(api, "manager");
     vi.useFakeTimers();
     const frames: unknown[] = [];
     const socket = api.openPositionsSocket(`ws://x/ws/sites/${SEED_IDS.site}/positions?token=${token}`);
@@ -171,7 +171,7 @@ describe("GET /equipment/{id}/track with the simulator", () => {
   const { call, login } = useMockApi({ gps: {} });
 
   it("returns the simulated route, also for generated stress vehicles", async () => {
-    const token = await login("pm");
+    const token = await login("manager");
     const from = at("18:45");
     const res = await call("GET", `/equipment/${SEED_IDS.tt01}/track?from=${from}&to=${FIXED_NOW}`, { token });
     expect(res.status).toBe(200);

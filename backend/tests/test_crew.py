@@ -42,8 +42,9 @@ async def closable_north(client: AsyncClient, farai: SignedIn) -> None:
 async def test_the_supervisor_records_when_the_section_actually_started(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    """#40: no fixed hours: the actual start is recorded once, for the supervisor's own section."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    """#40: no fixed hours: the actual start is recorded once per section, by a Site manager (ADD-37)."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    tinashe = await demo_sign_in(client, "employee", app="employee")
 
     started = await post(
         client, farai, f"/shifts/{SHIFT}/start", {"section_id": "sec_north", "started_at": "2026-11-28T04:30:00Z"}
@@ -52,7 +53,7 @@ async def test_the_supervisor_records_when_the_section_actually_started(
         client, farai, f"/shifts/{SHIFT}/start", {"section_id": "sec_north", "started_at": "2026-11-28T04:31:00Z"}
     )
     other = await post(
-        client, farai, f"/shifts/{SHIFT}/start", {"section_id": "sec_south", "started_at": "2026-11-28T04:30:00Z"}
+        client, tinashe, f"/shifts/{SHIFT}/start", {"section_id": "sec_south", "started_at": "2026-11-28T04:30:00Z"}
     )
     future = await post(
         client, farai, f"/shifts/{SHIFT}/start", {"section_id": "sec_north", "started_at": "2026-11-28T09:00:00Z"}
@@ -67,13 +68,13 @@ async def test_the_supervisor_records_when_the_section_actually_started(
         }
     ]  # fmt: skip
     assert again.status_code == 409
-    assert other.json()["code"] == "SECTION_FORBIDDEN"
+    assert other.json()["code"] == "FORBIDDEN"
     assert future.json()["errors"] == [{"field": "started_at", "message": "Cannot be in the future"}]
 
 
 async def test_planned_hours_are_the_supervisors_choice(client: AsyncClient, riverbed: AsyncSession) -> None:
     """#40: a planned start and finish replace the fixed day/night hours."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     body = {"date": "2026-11-29", "kind": "day", "section_ids": ["sec_north"]}
 
     planned = await post(
@@ -95,9 +96,9 @@ async def test_closing_records_the_end_and_the_named_person_accepts_the_handover
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     """#40 + ADD-20: the end is not before the start; only the named person accepts, once."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    blessing = await sign_in_as(client, riverbed, "usr_blessing", "supervisor")
-    tatenda = await demo_sign_in(client, "pm")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    blessing = await sign_in_as(client, riverbed, "usr_blessing", "farai")
+    tatenda = await demo_sign_in(client, "manager")
     await closable_north(client, farai)
     await post(
         client, farai, f"/shifts/{SHIFT}/start", {"section_id": "sec_north", "started_at": "2026-11-28T04:10:00Z"}
@@ -127,7 +128,7 @@ async def test_closing_records_the_end_and_the_named_person_accepts_the_handover
 
 async def test_the_crew_list_gives_everyone_a_machine_or_a_job(client: AsyncClient, riverbed: AsyncSession) -> None:
     """#24: operators come from the release; others from the crew list; the worker ticks theirs."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     rumbi_login = await demo_sign_in(client, "employee", app="employee")  # Tinashe (an operator)
     url = f"/shifts/{SHIFT}/crew"
 
@@ -158,7 +159,7 @@ async def test_the_crew_list_gives_everyone_a_machine_or_a_job(client: AsyncClie
 
 async def test_a_worker_ticks_their_assignment_and_tasks(client: AsyncClient, riverbed: AsyncSession) -> None:
     """#24 + #41: the worker confirms the job given on the crew list and ticks their tasks."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     takudzwa = await sign_in_as(client, riverbed, "usr_takudzwa", "employee")
     tinashe = await demo_sign_in(client, "employee", app="employee")
 
@@ -188,7 +189,7 @@ async def test_a_worker_ticks_their_assignment_and_tasks(client: AsyncClient, ri
 
 async def test_the_supervisor_sees_every_checklist_and_every_no(client: AsyncClient, riverbed: AsyncSession) -> None:
     """ADD-18."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     tinashe = await demo_sign_in(client, "employee", app="employee")
     await post(
         client, tinashe, "/checklists",
@@ -216,7 +217,7 @@ async def test_a_machine_moving_without_a_confirmed_driver_is_flagged(
     """ADD-19: confirmed drivers raise nothing; an unconfirmed one does, and says hardware is needed."""
     from app.modules.crew.models import CrewAssignment
 
-    tatenda = await demo_sign_in(client, "pm")
+    tatenda = await demo_sign_in(client, "manager")
     calm = (await client.get("/api/v1/dashboard", headers=tatenda.headers)).json()
     kuda = await riverbed.get(CrewAssignment, (SHIFT, "usr_kuda"))
     assert kuda is not None
@@ -232,27 +233,27 @@ async def test_a_machine_moving_without_a_confirmed_driver_is_flagged(
         assert "hardware" in item["detail"]
 
 
-async def test_supervisors_register_machines_in_their_section(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """ADD-23: a supervisor's machine starts in their section; codes are unique; employees cannot."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_site_managers_register_machines_in_a_section(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """ADD-23, ADD-37: a Site manager registers a machine in any section; codes are unique; employees cannot."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    machine = {"code": "tt 04", "category": "tipper", "tank_capacity_l": 400}
+    machine = {"code": "tt 04", "category": "tipper", "tank_capacity_l": 400, "designed_capacity_t": 20}
 
-    created = await post(client, farai, "/equipment", machine)
-    duplicate = await post(client, farai, "/equipment", {**machine, "code": "TT 04"})
+    created = await post(client, farai, "/equipment", {**machine, "section_id": "sec_north"})
+    duplicate = await post(client, farai, "/equipment", {**machine, "code": "TT 04", "section_id": "sec_north"})
     south = await post(client, farai, "/equipment", {**machine, "code": "TT 05", "section_id": "sec_south"})
     employee = await post(client, tinashe, "/equipment", {**machine, "code": "TT 06"})
 
     assert created.status_code == 201, created.text
     assert (created.json()["code"], created.json()["section_id"]) == ("TT 04", "sec_north")
     assert duplicate.json()["errors"] == [{"field": "code", "message": "TT 04 is already in the register"}]
-    assert south.json()["code"] == "SECTION_FORBIDDEN"
+    assert (south.status_code, south.json()["section_id"]) == (201, "sec_south")
     assert employee.status_code == 403
 
 
 async def test_support_machines_need_their_own_inspection(client: AsyncClient, riverbed: AsyncSession) -> None:
     """ADD-07: TT 02 failed its check this morning, so it cannot go out as a support machine either."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     body = {
         "shift_id": SHIFT, "section_id": "sec_north", "primary_equipment_id": "eq_ex01", "operator_id": "usr_rumbi",
         "support_equipment_ids": ["eq_tt02"], "planned_start_at": "2026-11-28T13:00:00Z",
@@ -271,8 +272,8 @@ async def test_support_machines_need_their_own_inspection(client: AsyncClient, r
 
 async def test_corrections_name_their_record_and_who_asked(client: AsyncClient, riverbed: AsyncSession) -> None:
     """ADD-09 (CQ-51): a readable label, and requested_by_me so the requester never sees Accept."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    tatenda = await demo_sign_in(client, "pm")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    tatenda = await demo_sign_in(client, "manager")
 
     mine = (await client.get("/api/v1/corrections", params={"decision": "pending"}, headers=farai.headers)).json()[
         "items"

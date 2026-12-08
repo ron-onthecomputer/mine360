@@ -58,7 +58,7 @@ async def test_a_safety_stop_raises_a_critical_alert_for_the_section(
 ) -> None:
     """SCP-13."""
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     sent = await client.post(
         "/api/v1/problem-reports",
@@ -136,7 +136,7 @@ async def test_delay_notes_only_for_your_deployments(client: AsyncClient, riverb
 
 
 async def test_problem_report_lists_and_resolution(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     tinashe = await demo_sign_in(client, "employee", app="employee")
 
     listed = (await client.get("/api/v1/problem-reports", headers=farai.headers)).json()["items"]
@@ -164,14 +164,14 @@ async def test_problem_report_lists_and_resolution(client: AsyncClient, riverbed
 
 async def test_crew_requests_and_decisions(client: AsyncClient, riverbed: AsyncSession) -> None:
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     created = await client.post(
         "/api/v1/shift-requests",
         json={"section_id": "sec_north", "kind": "ppe", "for_employee_id": "usr_kuda", "note": "Hard hat cracked"},
         headers={**tinashe.headers, **idem()},
     )
-    supervisor_approval = await client.post(
+    manager_approval = await client.post(
         f"/api/v1/shift-requests/{created.json()['id']}/decision",
         json={"decision": "approved"},
         headers={**farai.headers, **idem()},
@@ -187,13 +187,16 @@ async def test_crew_requests_and_decisions(client: AsyncClient, riverbed: AsyncS
     # Employees request for themselves: for_employee_id from them is ignored.
     assert created.json()["for_employee"] == {"id": "usr_tinashe", "name": "Tinashe Dube"}
     assert created.json()["mine"] is True
-    assert supervisor_approval.status_code == 403  # ADD-11: supervisors escalate, they never approve
-    assert own.status_code == 403
+    # ADD-37: the Site manager decides an employee's request directly, with no escalation step.
+    assert manager_approval.status_code == 200, manager_approval.text
+    assert manager_approval.json()["state"] == "approved"
+    assert manager_approval.json()["decided_by_name"] == "Farai Ncube"
+    assert own.status_code == 403  # as INV-21: never your own request
     assert {r["id"] for r in tinashe_list} == {created.json()["id"], "srq_tinashe_gloves"}
 
 
 async def test_rejecting_a_request_needs_a_note(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     response = await client.post(
         "/api/v1/shift-requests/srq_tinashe_gloves/decision",
@@ -204,13 +207,13 @@ async def test_rejecting_a_request_needs_a_note(client: AsyncClient, riverbed: A
     assert response.json()["errors"] == [{"field": "note", "message": "A reason is required"}]
 
 
-async def test_supervisor_adjusts_escalates_and_the_pm_approval_creates_the_cash_request(
+async def test_the_managers_approval_of_a_valued_request_creates_the_cash_request(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    """ADD-11."""
+    """ADD-11, ADD-37: one approval covers the request and its cash; the cashier still releases it (INV-17).
+    Nobody escalates any more: request.escalate is no Site manager permission."""
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    tatenda = await demo_sign_in(client, "pm")
+    tatenda = await demo_sign_in(client, "manager")
     value = {"amount": "40.00", "currency": "USD"}
     created = await client.post(
         "/api/v1/shift-requests",
@@ -218,20 +221,8 @@ async def test_supervisor_adjusts_escalates_and_the_pm_approval_creates_the_cash
         headers={**tinashe.headers, **idem()},
     )
     url = f"/api/v1/shift-requests/{created.json()['id']}"
-    changes = {"kind": "tools", "note": "Two torches", "estimated_value": {"amount": "30.00", "currency": "USD"}}
 
-    too_soon = await client.post(
-        f"{url}/decision", json={"decision": "approved"}, headers={**tatenda.headers, **idem()}
-    )
-    no_reason = await client.post(f"{url}/escalate", json={"changes": changes}, headers={**farai.headers, **idem()})
-    escalated = await client.post(
-        f"{url}/escalate",
-        json={"changes": changes, "reason": "Cheaper model"},
-        headers={**farai.headers, **idem()},
-    )
-    late_reject = await client.post(
-        f"{url}/decision", json={"decision": "rejected", "note": "No"}, headers={**farai.headers, **idem()}
-    )
+    escalate = await client.post(f"{url}/escalate", json={}, headers={**tatenda.headers, **idem()})
     approved = await client.post(
         f"{url}/decision", json={"decision": "approved"}, headers={**tatenda.headers, **idem()}
     )
@@ -239,23 +230,37 @@ async def test_supervisor_adjusts_escalates_and_the_pm_approval_creates_the_cash
 
     assert created.json()["state"] == "open"
     assert "/api/v1/files/" in created.json()["photo_url"]  # ADD-05
-    assert too_soon.status_code == 409
-    assert no_reason.json()["errors"] == [{"field": "reason", "message": "A reason is required"}]
-    assert escalated.json()["state"] == "escalated"
-    assert escalated.json()["original"] == {"kind": "other", "note": "Torch", "estimated_value": value}
-    assert escalated.json()["adjusted_by_name"] == "Farai Ncube"
-    assert late_reject.status_code == 409
+    assert escalate.status_code == 403
+    assert approved.status_code == 200, approved.text
     linked = next(c for c in cash if c["id"] == approved.json()["cash_request_id"])
-    assert linked["state"] == "approved"
-    assert linked["amount"] == {"amount": "30.00", "currency": "USD"}
+    # ADD-39: the money goes through the budget: no "Other" line this week, so it waits for the Boss.
+    assert linked["state"] == "requested"
+    assert linked["category"] == "other"
+    assert linked["budget_check"]["within"] is False
+    assert linked["amount"] == value
     assert linked["released"]["amount"] == "0.00"
-    assert [e["kind"] for e in linked["events"]] == ["requested", "approved"]
+    assert [e["kind"] for e in linked["events"]] == ["requested"]
+
+    food = await client.post(
+        "/api/v1/shift-requests",
+        json={"section_id": "sec_north", "kind": "food", "note": "Bread", "estimated_value": value, "photo": JPEG},
+        headers={**tinashe.headers, **idem()},
+    )
+    fed = await client.post(
+        f"/api/v1/shift-requests/{food.json()['id']}/decision", json={"decision": "approved"},
+        headers={**tatenda.headers, **idem()},
+    )  # fmt: skip
+    cash = (await client.get("/api/v1/cash-requests?limit=200", headers=tatenda.headers)).json()["items"]
+    food_cash = next(c for c in cash if c["id"] == fed.json()["cash_request_id"])
+    assert food_cash["state"] == "approved"
+    events = [(e["kind"], e["actor_name"]) for e in food_cash["events"]]
+    assert events == [("requested", "Tinashe Dube"), ("approved", "System")]
 
 
 async def test_a_rejection_names_its_stage(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """ADD-11: the employee sees who rejected it, and why."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    tatenda = await demo_sign_in(client, "pm")
+    """ADD-11: the employee sees who rejected it, and why (ADD-37: always a management decision)."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    tatenda = await demo_sign_in(client, "manager")
     tinashe = await demo_sign_in(client, "employee", app="employee")
 
     by_supervisor = await client.post(
@@ -270,7 +275,7 @@ async def test_a_rejection_names_its_stage(client: AsyncClient, riverbed: AsyncS
     )
     seen = (await client.get("/api/v1/shift-requests", headers=tinashe.headers)).json()["items"]
 
-    assert by_supervisor.json()["rejected_stage"] == "supervisor"
+    assert by_supervisor.json()["rejected_stage"] == "management"
     assert by_pm.json()["rejected_stage"] == "management"
     assert next(r for r in seen if r["id"] == "srq_tinashe_gloves")["decision_note"] == "New pair issued on Monday"
 
@@ -278,7 +283,7 @@ async def test_a_rejection_names_its_stage(client: AsyncClient, riverbed: AsyncS
 async def test_delay_notes_can_be_read(client: AsyncClient, riverbed: AsyncSession) -> None:
     """ADD-04."""
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     note = {
         "client_id": "0190f111-0000-7000-8000-0000000000d9", "deployment_id": "dep_ex01",
         "reason": "Waiting for trucks", "occurred_at": "2026-11-28T04:59:00Z",
@@ -298,7 +303,7 @@ async def test_delay_notes_can_be_read(client: AsyncClient, riverbed: AsyncSessi
 
 
 async def test_inspections_need_every_item_and_a_note_for_defects(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     items = [{"key": key, "ok": key != "coolant"} for key in PRESTART_ITEMS]
     body = {"equipment_id": "eq_fl01", "section_id": "sec_north", "inspected_at": "2026-11-28T04:55:00Z"}
 
@@ -383,7 +388,7 @@ async def test_checklists_in_order_with_handover(client: AsyncClient, riverbed: 
 
 async def test_only_the_operator_confirms_the_assignment(client: AsyncClient, riverbed: AsyncSession) -> None:
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
 
     own = await client.post(
         "/api/v1/deployments/dep_ex01/assignment-confirmation", headers={**tinashe.headers, **idem()}
@@ -404,7 +409,7 @@ async def test_only_the_operator_confirms_the_assignment(client: AsyncClient, ri
 async def test_close_check_lists_blockers_and_closing_needs_them_cleared(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     url = f"/api/v1/shifts/{SHIFT}/close-check"
 
     check = (await client.get(url, params={"section_id": "sec_north"}, headers=farai.headers)).json()
@@ -438,7 +443,7 @@ async def test_close_check_lists_blockers_and_closing_needs_them_cleared(
     assert closed.json()["closed_by_name"] == "Farai Ncube"
     assert closed.json()["handover_to_name"] == "Night guard"
     assert twice.status_code == 409
-    assert south.json()["code"] == "SECTION_FORBIDDEN"
+    assert south.status_code == 200  # ADD-37: a Site manager checks any section
 
 
 # --- safety rules, section hazards and report feedback (ADD-12, ADD-13, ADD-14) ---------------------------
@@ -446,7 +451,7 @@ async def test_close_check_lists_blockers_and_closing_needs_them_cleared(
 
 async def test_safety_rules_are_versioned_and_acknowledged(client: AsyncClient, riverbed: AsyncSession) -> None:
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    tatenda = await demo_sign_in(client, "pm")
+    tatenda = await demo_sign_in(client, "manager")
 
     first = (await client.get("/api/v1/safety-rules", headers=tinashe.headers)).json()
     acked = await client.post(
@@ -485,7 +490,7 @@ async def test_a_hazard_reaches_the_section_crew_and_the_reporter_hears_back(
 ) -> None:
     """ADD-13: a Safety stop shows on every crew member's Today. ADD-14: the reporter sees who saw it."""
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     sent = await client.post(
         "/api/v1/problem-reports",
         json=problem(kind="unsafe_condition", description="Loose rocks above the haul road"),
@@ -510,7 +515,7 @@ async def test_the_reporter_is_told_when_their_safety_stop_is_seen_and_resolved(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     tinashe = await demo_sign_in(client, "employee", app="employee")
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+    farai = await demo_sign_in(client, "farai", app="supervisor")
     sent = await client.post(
         "/api/v1/problem-reports", json=problem(kind="safety_stop"), headers={**tinashe.headers, **idem()}
     )

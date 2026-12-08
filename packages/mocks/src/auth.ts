@@ -11,30 +11,28 @@ export const REFRESH_COOKIE = "mine360_mock_refresh";
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   boss: [
     "overview.view", "map.view", "shift.view", "equipment.view", "deployment.view", "attendance.view",
-    "camera.view", "fuel.view", "cash.view", "cash.approve", "production.view", "correction.decide",
-    "people.view", "report.view", "report.export", "chat.use"],
-  // Role scope v2 (docs/role-scope.md): the PM decides fuel and shift requests; supervisors request
-  // fuel (never issue it, SCP-10), make crew requests, inspect and close the shift; employees
-  // request for themselves and complete their checklists.
-  project_manager: [
-    "overview.view", "map.view", "shift.view", "shift.target", "equipment.view", "equipment.register.edit", "equipment.add", "cost.record", "income.record",
-    "equipment.operating_profile.edit", "deployment.view", "deployment.release", "deployment.actions",
-    "attendance.view", "attendance.mark", "camera.view", "camera.review", "fuel.view", "fuel.issue", "fuel.count", "cash.view",
-    "cash.request", "cash.approve", "receipt.upload", "production.view", "production.record",
-    "correction.request", "correction.decide", "field_report.create", "people.view", "report.view",
-    "report.export", "settings.manage", "fuel.request.decide", "request.create", "request.decide", "inspection.record", "problem.resolve", "receipt.verify", "user.manage", "chat.use"],
-  supervisor: [
-    "overview.view", "map.view", "shift.view", "shift.plan", "equipment.view", "equipment.operating_profile.edit",
+    "camera.view", "fuel.view", "fuel.request.decide", "cash.view", "cash.approve", "budget.approve", "production.view", "correction.decide",
+    "people.view", "report.view", "report.export", "chat.use", "executive.view"],
+  // ADD-37 (CQ-65): the Site manager does what the Project Manager and the section supervisor did,
+  // site-wide. A requester still never decides their own request (INV-21); crew requests go
+  // straight to the Site manager, so there is no escalation step (request.escalate) any more.
+  site_manager: [
+    "overview.view", "map.view", "shift.view", "shift.plan", "shift.target", "shift.close",
+    "equipment.view", "equipment.register.edit", "equipment.add", "equipment.operating_profile.edit",
     "deployment.view", "deployment.release", "deployment.actions", "attendance.view", "attendance.mark",
-    "clock.self", "camera.view", "fuel.view", "cash.view", "cash.request", "receipt.upload",
+    "clock.self", "camera.view", "camera.review", "fuel.view", "fuel.issue", "fuel.count", "fuel.request",
+    "cash.view", "cash.request", "budget.plan", "receipt.upload", "receipt.verify",
     "production.view", "production.record", "correction.request", "correction.decide", "field_report.create",
-    "fuel.request", "request.create", "request.escalate", "inspection.record", "shift.close", "problem.resolve", "user.manage.crew", "chat.use",
-    "equipment.add", "task.assign"],
+    "people.view", "report.view", "report.export", "settings.manage", "request.create", "request.decide",
+    "inspection.record", "problem.resolve", "user.manage", "chat.use", "task.assign", "cost.record",
+    "income.record"],
   employee: [
     "deployment.view", "clock.self", "cash.view", "cash.request", "receipt.upload", "correction.request",
     "field_report.create", "request.create", "checklist.self", "chat.use"],
   storekeeper: ["equipment.view", "deployment.view", "fuel.view", "fuel.issue", "fuel.count", "field_report.create", "chat.use"],
   cashier: ["cash.view", "cash.release", "receipt.verify", "report.view", "chat.use"],
+  // ADD-49: the gate guard only counts tipper trips per stockpile.
+  guard: ["trip.count"],
   platform_admin: [
     "camera.view", "platform.health", "platform.devices", "platform.tenants", "platform.audit", "platform.flags",
   ],

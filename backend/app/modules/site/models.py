@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -61,6 +61,8 @@ class SiteSettings(Base):
     pause_delay_after_min: Mapped[int] = mapped_column(Integer)
     slow_cycle_threshold_pct: Mapped[int] = mapped_column(Integer)
     pm_may_record_fuel_issue: Mapped[bool] = mapped_column(Boolean)
+    # E6 (CQ-68): the site's base tonnes per litre of fuel; null = not set.
+    baseline_t_per_l: Mapped[float | None] = mapped_column(Float)
     # {role: [permission, …]} for every tenant role; absent role = defaults.
     role_permissions: Mapped[dict[str, list[str]]] = mapped_column(JSONB)
     version: Mapped[int] = mapped_column(Integer)

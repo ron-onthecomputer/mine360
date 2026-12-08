@@ -3,7 +3,8 @@ import { carryMockState, harareToday, personOn, resetMocks, setTime, signIn } fr
 
 /**
  * The client's example shift across the apps (mock mode, "fresh-day" scenario):
- * Farai plans the day shift and Tatenda sets the target (ADD-15) → Farai marks attendance, inspects EX 01
+ * Farai plans the day shift and Tatenda sets the target (ADD-15) → Farai clocks Tinashe in (ADD-40), inspects EX 01,
+ * enters the geologist's grading (ADD-43)
  * (ADD-07) and releases it at 07:00 → the simulated gate camera
  * sees it leave at 07:18 (18-minute gap on Overview) → work 08:15, pause, finish 13:15 with 520 t
  * measured → return 14:05 → Tatenda sees 576 t expected / 552 t camera estimate / 520 t measured.
@@ -11,20 +12,22 @@ import { carryMockState, harareToday, personOn, resetMocks, setTime, signIn } fr
 test("the client's shift story, from plan to side-by-side output", async ({ browser }) => {
   test.setTimeout(240_000);
 
-  // 05:30 — Farai (Section Supervisor) plans today's day shift for North pit (ADD-15).
-  const farai = await personOn(browser, "supervisor", "05:30");
+  // 05:30 — Farai (Site manager, on his phone) plans today's day shift (ADD-15, ADD-37).
+  const farai = await personOn(browser, "management", "05:30", "phone");
   await resetMocks(farai.page, "fresh-day");
-  await signIn(farai.page, "supervisor");
+  await signIn(farai.page, "farai");
   await farai.page.goto("/shift/plan");
   const plan = farai.page.getByRole("form", { name: "Plan a shift" });
   await expect(plan.getByLabel(/^Date/)).toHaveValue(harareToday());
+  // ADD-37: a Site manager has every section, so they tick the one this shift covers.
+  await plan.getByRole("checkbox", { name: "North pit" }).check();
   await plan.getByRole("button", { name: "Plan shift" }).click();
   await expect(farai.page.getByRole("list", { name: "Planned shifts" })).toContainText("Day shift");
 
-  // 06:30 — Tatenda (Project Manager) sets the target (ADD-17).
+  // 06:30 — Tatenda (Site manager, at the office) sets the target (ADD-17).
   const tatenda = await personOn(browser, "management", "06:30");
   await carryMockState(farai.page, tatenda.page);
-  await signIn(tatenda.page, "pm");
+  await signIn(tatenda.page, "manager");
   await tatenda.page.getByRole("link", { name: "Project control" }).click();
   const planned = tatenda.page.getByRole("table", { name: "Planned shifts" }).getByRole("row").nth(1);
   await planned.getByRole("button", { name: "Set targets" }).click();
@@ -33,21 +36,42 @@ test("the client's shift story, from plan to side-by-side output", async ({ brow
   await targets.getByRole("button", { name: "Save targets" }).click();
   await expect(planned).toContainText(/1.?100\st/);
 
-  // 06:50 — Farai marks attendance and inspects EX 01 on his phone.
+  // 06:50 — Farai clocks Tinashe in and inspects EX 01 on his phone.
   await setTime(farai.context, "06:50");
   await carryMockState(tatenda.page, farai.page);
-  await farai.page.goto("/");
+  await farai.page.goto("/shift");
   await farai.page.getByRole("link", { name: /Attend/ }).first().click();
-  const mark = farai.page.getByRole("form", { name: "Mark Tinashe Dube" });
-  await mark.getByRole("radio", { name: "Present" }).check();
-  await mark.getByRole("button", { name: "Save mark" }).click();
-  await expect(farai.page.getByRole("button", { name: "Change mark" }).first()).toBeVisible();
-  await farai.page.goto("/more/inspections");
+  // ADD-40: the Site manager clocks Tinashe in (Manual, by Farai). 06:50 is after the 06:00 start
+  // plus the 10-minute grace (ADD-16), so the server marks him late with the reason.
+  await farai.page.getByRole("button", { name: "Clock in Tinashe Dube" }).click();
+  const clockIn = farai.page.getByRole("dialog", { name: "Clock in: Tinashe Dube" });
+  await clockIn.getByRole("button", { name: "Clock in" }).click();
+  await expect(clockIn).toBeHidden();
+  const tinasheRow = farai.page.getByRole("row").filter({ hasText: "Tinashe Dube" });
+  await expect(tinasheRow).toContainText("Manual · by Farai Ncube");
+  await expect(tinasheRow).toContainText("LateClocked in 50 min after the 06:00 start");
+  await farai.page.goto("/shift/inspections");
+  // ADD-07: every machine released needs a passed pre-start inspection today, the tippers too.
   const inspection = farai.page.getByRole("form", { name: "Pre-start inspection" });
-  await inspection.getByLabel("Machine").selectOption("eq_ex01");
-  for (const ok of await inspection.getByRole("radio", { name: "OK" }).all()) await ok.check();
-  await inspection.getByRole("button", { name: "Save inspection" }).click();
-  await expect(farai.page.getByText(/EX 01/).first()).toBeVisible();
+  for (const [id, code] of [["eq_ex01", "EX 01"], ["eq_tt01", "TT 01"], ["eq_tt02", "TT 02"]] as const) {
+    await inspection.getByLabel("Machine").selectOption(id);
+    for (const ok of await inspection.getByRole("radio", { name: "OK" }).all()) await ok.check();
+    await inspection.getByRole("button", { name: "Save inspection" }).click();
+    await expect(farai.page.getByRole("list", { name: "Pre-start inspections today" })).toContainText(code);
+  }
+
+  // ADD-43: the geologist graded North pit; Farai enters it before releasing there.
+  await farai.page.goto("/production");
+  await farai.page.getByRole("button", { name: "Enter a grading" }).click();
+  const grading = farai.page.getByRole("form", { name: "Enter an ore grading" });
+  await grading.getByLabel("Work area").selectOption("gf_north_pit");
+  await grading.getByLabel("Grade", { exact: true }).selectOption("high");
+  await grading.getByLabel("Geologist").fill("Dr Rudo Chari");
+  await grading.getByLabel("Expected gold (g/t)").fill("0.08");
+  await grading.getByLabel("Sand (%)").fill("62");
+  await grading.getByRole("button", { name: "Save grading" }).click();
+  const graded = farai.page.getByRole("table", { name: /Ore grading for/ }).getByRole("row").filter({ hasText: "North pit (block B)" });
+  await expect(graded).toContainText("High grade");
 
   // 07:00 — Farai releases EX 01.
   await setTime(farai.context, "07:00");
@@ -66,7 +90,7 @@ test("the client's shift story, from plan to side-by-side output", async ({ brow
   const [day, clock] = start.split("T") as [string, string];
   const finishHour = String(Number(clock.slice(0, 2)) + 4).padStart(2, "0");
   await farai.page.getByLabel("Planned finish").fill(`${day}T${finishHour}${clock.slice(2)}`);
-  await expect(farai.page.getByLabel("Planned working time (h)")).toHaveValue("4 h");
+  await expect(farai.page.getByRole("heading", { level: 1, name: "4", exact: true })).toBeVisible();
   const idle = farai.page.getByRole("slider", { name: "Planned idle time (h)" });
   await idle.focus();
   await idle.press("Home");

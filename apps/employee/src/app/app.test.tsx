@@ -40,7 +40,7 @@ describe("employee app", () => {
 
   it("shows the wrong-workspace screen to a user from another app", async () => {
     renderApp();
-    await signIn("supervisor");
+    await signIn("farai");
     expect(await screen.findByRole("heading", { name: "This is the Employee app" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open Mine360/ })).toHaveAttribute("href", expect.stringMatching(/^http/));
   });

@@ -10,11 +10,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import type { AppId } from "../tests/support/mocks";
+import type { ScreenApp as AppId } from "../tests/support/screens";
 import { OWNER, SCREENS, THEMES, openDevice, openScreen, settle, signInTo, type ViewportId } from "../tests/support/screens";
 
 const OUT = path.resolve(import.meta.dirname, "..", "screens", "a11y");
-const VIEWPORT: Record<AppId, ViewportId> = { management: "desktop", admin: "desktop", supervisor: "phone", employee: "phone" };
+const VIEWPORT: Record<AppId, ViewportId> = { management: "desktop", admin: "desktop", employee: "phone" };
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 interface Finding {

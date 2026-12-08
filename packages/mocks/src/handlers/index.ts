@@ -1,6 +1,10 @@
 import type { HttpHandler } from "msw/http";
 import type { Router } from "../route";
 import { authHandlers } from "./auth";
+import { budgetHandlers } from "./budget";
+import { planningHandlers } from "./planning";
+import { stockpileHandlers } from "./stockpiles";
+import { executiveHandlers } from "./executive";
 import { cashHandlers } from "./cash";
 import { correctionHandlers } from "./corrections";
 import { crewHandlers } from "./crew";
@@ -26,6 +30,9 @@ export function allHandlers(r: Router): HttpHandler[] {
     ...siteHandlers(r),
     ...fuelHandlers(r),
     ...cashHandlers(r),
+    ...budgetHandlers(r),
+    ...planningHandlers(r),
+    ...stockpileHandlers(r),
     ...productionHandlers(r),
     ...correctionHandlers(r),
     ...operationsHandlers(r),
@@ -34,6 +41,7 @@ export function allHandlers(r: Router): HttpHandler[] {
     ...teamHandlers(r),
     ...crewHandlers(r),
     ...financeHandlers(r),
+    ...executiveHandlers(r),
     r.fallback(),
   ];
 }

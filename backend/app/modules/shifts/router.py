@@ -16,7 +16,9 @@ from app.core.types import UtcDateTime
 from app.modules.shifts import service
 from app.modules.shifts.schemas import (
     AttendanceOut,
+    ClockEventBatchOut,
     ClockEventOut,
+    CreateClockEventBatchRequest,
     CreateClockEventRequest,
     CreateShiftRequest,
     OnDutyRow,
@@ -34,7 +36,8 @@ TargetSetter = Annotated[AuthUser, Depends(require_permission("shift.target"))]
 ShiftRunner = Annotated[AuthUser, Depends(require_permission("shift.close"))]
 AttendanceReader = Annotated[AuthUser, Depends(require_permission("attendance.view"))]
 AttendanceMarker = Annotated[AuthUser, Depends(require_permission("attendance.mark"))]
-SelfClock = Annotated[AuthUser, Depends(require_permission("clock.self"))]
+# ADD-40: a worker's own clock-in (flag employee_self_clock) or a Site manager clocking a worker in.
+Clocker = Annotated[AuthUser, Depends(require_permission("clock.self", "attendance.mark"))]
 ClockReader = Annotated[AuthUser, Depends(require_permission("clock.self", "attendance.view"))]
 
 
@@ -127,12 +130,30 @@ async def mark_attendance(
 async def create_clock_event(
     body: CreateClockEventRequest,
     request: Request,
-    user: SelfClock,
+    user: Clocker,
     session: SessionDep,
     clock: ClockDep,
     idem: IdempotencyDep,
 ) -> ClockEventOut:
     result = await service.create_clock_event(session, user, body, now=clock.now(), app=client_app(request))
+    return await idem.commit(session, result)
+
+
+@router.post(
+    "/clock-events/batch",
+    response_model=ClockEventBatchOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Clock several workers in or out (Mark all present, ADD-41)",
+)
+async def create_clock_events(
+    body: CreateClockEventBatchRequest,
+    request: Request,
+    user: AttendanceMarker,
+    session: SessionDep,
+    clock: ClockDep,
+    idem: IdempotencyDep,
+) -> ClockEventBatchOut:
+    result = await service.create_clock_events(session, user, body, now=clock.now(), app=client_app(request))
     return await idem.commit(session, result)
 
 

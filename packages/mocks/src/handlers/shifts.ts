@@ -1,11 +1,11 @@
-import { CreateClockEventRequest, CreateShiftRequest, SetShiftTargetsRequest, StartShiftRequest, UpdateAttendanceRequest, type ClockEvent, type OnDutyRow, type Shift, type ShiftKind } from "@mine360/schemas";
+import { CreateClockEventBatchRequest, CreateClockEventRequest, CreateShiftRequest, SetShiftTargetsRequest, StartShiftRequest, UpdateAttendanceRequest, type ClockEvent, type ClockKind, type OnDutyRow, type Shift, type ShiftKind } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
 import { harareDate, harareDayBounds } from "../clock";
-import { assertSection, attendanceView, byNewest, canSeeSection, insideSite, paginate, periodFilter, personName } from "../helpers";
+import { assertSection, attendanceView, byNewest, canSeeSection, flagEnabled, insideSite, paginate, periodFilter, personName } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
 import { created, ok, type Router } from "../route";
 import { shiftIdFor } from "../seed";
-import type { MockDb, Person } from "../types";
+import type { AuthedUser, MockDb, Person } from "../types";
 import { harareClock } from "./deployments";
 
 function findShift(db: MockDb, id: string): Shift {
@@ -60,6 +60,95 @@ export function sectionStartOf(db: MockDb, shift: Shift, sectionId: string | und
 }
 
 const minutesBetween = (from: string, to: string) => Math.floor((Date.parse(to) - Date.parse(from)) / 60_000);
+
+/** A worker a manager may clock in: an employee of a section they can see. */
+function crewMember(db: MockDb, user: AuthedUser, id: string, field: string): Person {
+  const worker = db.people.find((p) => p.id === id);
+  if (!worker) throw notFound("Employee");
+  if (worker.role !== "employee") throw problem("VALIDATION_ERROR", "Only crew members are clocked in.", [{ field, message: "Not a crew member" }]);
+  const section = worker.section_ids[0];
+  if (section) assertSection(db, user, section);
+  return worker;
+}
+
+/** A manager's clock time: now by default; not in the future, not more than 24 h ago. */
+function checkClockTime(occurredAt: string | undefined, now: Date): string {
+  if (occurredAt === undefined) return now.toISOString();
+  const at = Date.parse(occurredAt);
+  if (at > now.getTime() + 5 * 60_000) throw problem("VALIDATION_ERROR", "That time is in the future.", [{ field: "occurred_at", message: "Cannot be in the future" }]);
+  if (at < now.getTime() - 24 * 3_600_000) throw problem("VALIDATION_ERROR", "Too long ago.", [{ field: "occurred_at", message: "More than 24 h ago" }]);
+  return new Date(at).toISOString();
+}
+
+/** Why this clock event cannot be recorded (in after in, out without in, before the last event), else null. */
+function clockRefusal(db: MockDb, worker: Person, kind: ClockKind, at: string, self: boolean): string | null {
+  const last = db.clockEvents
+    .filter((c) => c.employee_id === worker.id && harareDate(new Date(c.occurred_at)) === harareDate(new Date(at)))
+    .sort(byNewest("occurred_at"))[0];
+  const who = self ? "You" : worker.name;
+  if (kind === "in" && last?.kind === "in") return `${who} clocked in at ${harareClock(last.occurred_at)} already.`;
+  if (kind === "out" && last?.kind !== "in") return self ? "Clock in before clocking out." : `${worker.name} is not clocked in.`;
+  if (last && at < last.occurred_at) {
+    return `Cannot be before the ${last.kind === "in" ? "clock-in" : "clock-out"} at ${harareClock(last.occurred_at)}.`;
+  }
+  return null;
+}
+
+/**
+ * Records a clock event. A clock-in during a shift marks the worker present, or late after the
+ * grace period (ADD-16, ADD-40). Self clock-in never overrides a manager's mark; a manager clocking
+ * someone in replaces an earlier absent or leave mark (they came after all).
+ */
+function recordClock(
+  ctx: { db: () => MockDb; clock: () => Date; newId: (prefix: string) => string },
+  user: AuthedUser,
+  worker: Person,
+  kind: ClockKind,
+  at: string,
+  location: { lat: number; lon: number; accuracy_m: number } | null,
+): ClockEvent {
+  const db = ctx.db();
+  const event: ClockEvent = {
+    id: ctx.newId("clk"),
+    employee_id: worker.id,
+    kind,
+    occurred_at: at,
+    recorded_at: ctx.clock().toISOString(),
+    lat: location?.lat ?? null,
+    lon: location?.lon ?? null,
+    accuracy_m: location?.accuracy_m ?? null,
+    inside_site: location ? insideSite(location.lat, location.lon) : null,
+    method: location ? "app" : "supervisor",
+    recorded_by_name: location ? null : user.person.name,
+  };
+  db.clockEvents.push(event);
+  const shift = kind === "in" ? currentShiftOf(db, new Date(at)) : null;
+  if (
+    shift &&
+    new Date(Date.parse(shift.starts_at) - 2 * 3_600_000).toISOString() <= at &&
+    at < shift.ends_at &&
+    worker.section_ids.some((s) => shift.section_ids.includes(s))
+  ) {
+    const index = db.attendance.findIndex((a) => a.shift_id === shift.id && a.employee_id === worker.id);
+    const existing = index >= 0 ? db.attendance[index] : undefined;
+    const replace = existing === undefined || (location === null && (existing.status === "absent" || existing.status === "leave"));
+    if (replace) {
+      const startsAt = sectionStartOf(db, shift, worker.section_ids.find((s) => shift.section_ids.includes(s)));
+      const late = Date.parse(at) > Date.parse(startsAt) + LATE_GRACE_MS;
+      const row = {
+        employee_id: worker.id,
+        shift_id: shift.id,
+        status: late ? ("late" as const) : ("present" as const),
+        reason: late ? `Clocked in ${minutesBetween(startsAt, at)} min after the ${harareClock(startsAt)} start` : null,
+        marked_by_name: location ? "System (clock-in)" : user.person.name,
+        marked_at: ctx.clock().toISOString(),
+      };
+      if (index >= 0) db.attendance[index] = row;
+      else db.attendance.push(row);
+    }
+  }
+  return event;
+}
 
 function findWorker(db: MockDb, id: string): Person {
   const person = db.people.find((p) => p.id === id);
@@ -283,57 +372,44 @@ export function shiftHandlers(r: Router): HttpHandler[] {
       return ok(attendanceView(db, row));
     }),
 
-    r.post("/clock-events", { permission: "clock.self" }, ({ ctx, body, user }) => {
+    // ADD-40: a Site manager clocks a worker in or out (employee_id); self clock-in only when the
+    // employee_self_clock flag is on. Needs the server (INV-23).
+    r.post("/clock-events", { permission: ["clock.self", "attendance.mark"] }, ({ ctx, body, user }) => {
       const db = ctx.db();
       const input = parseBody(CreateClockEventRequest, body);
       const now = ctx.clock();
-      const today = harareDate(now);
-      const last = db.clockEvents
-        .filter((c) => c.employee_id === user.person.id && harareDate(new Date(c.occurred_at)) === today)
-        .sort(byNewest("occurred_at"))[0];
-      if (input.kind === "in" && last?.kind === "in") {
-        throw problem("SEQUENCE_VIOLATION", `You clocked in at ${harareClock(last.occurred_at)} already.`);
+      if (input.employee_id === undefined) {
+        if (!user.permissions.includes("clock.self")) throw problem("VALIDATION_ERROR", "Choose who to clock in.", [{ field: "employee_id", message: "Required" }]);
+        if (!flagEnabled(db, "employee_self_clock", db.tenantId)) throw problem("FORBIDDEN", "Your manager clocks you in and out.");
+        const at = now.toISOString();
+        const refusal = clockRefusal(db, user.person, input.kind, at, true);
+        if (refusal) throw problem("SEQUENCE_VIOLATION", refusal);
+        // Outside the boundary is still recorded; the manager sees the mismatch.
+        const location = { lat: input.lat ?? 0, lon: input.lon ?? 0, accuracy_m: input.accuracy_m ?? 0 };
+        return created(recordClock(ctx, user, user.person, input.kind, at, location));
       }
-      if (input.kind === "out" && last?.kind !== "in") {
-        throw problem("SEQUENCE_VIOLATION", "Clock in before clocking out.");
-      }
-      const event: ClockEvent = {
-        id: ctx.newId("clk"),
-        employee_id: user.person.id,
-        kind: input.kind,
-        occurred_at: now.toISOString(),
-        recorded_at: now.toISOString(),
-        lat: input.lat,
-        lon: input.lon,
-        accuracy_m: input.accuracy_m,
-        // Outside the boundary is still recorded; the supervisor sees the mismatch.
-        inside_site: insideSite(input.lat, input.lon),
-        method: "app",
-      };
-      db.clockEvents.push(event);
-      // ADD-16: clocking in during a shift records present, or late after the grace period, unless
-      // the supervisor already marked it.
-      const shift = input.kind === "in" ? currentShiftOf(db, now) : null;
-      const at = now.toISOString();
-      if (
-        shift &&
-        new Date(Date.parse(shift.starts_at) - 2 * 3_600_000).toISOString() <= at &&
-        at < shift.ends_at &&
-        user.person.section_ids.some((s) => shift.section_ids.includes(s)) &&
-        !db.attendance.some((a) => a.shift_id === shift.id && a.employee_id === user.person.id)
-      ) {
-        const startsAt = sectionStartOf(db, shift, user.person.section_ids.find((s) => shift.section_ids.includes(s)));
-        const late = Date.parse(at) > Date.parse(startsAt) + LATE_GRACE_MS;
-        db.attendance.push({
-          employee_id: user.person.id,
-          shift_id: shift.id,
-          status: late ? "late" : "present",
-          reason: late ? `Clocked in ${minutesBetween(startsAt, at)} min after the ${harareClock(startsAt)} start` : null,
-          marked_by_name: "System (clock-in)",
-          marked_at: at,
-        });
-      }
-      return created(event);
+      if (!user.permissions.includes("attendance.mark")) throw problem("FORBIDDEN", "Only a Site manager clocks other people in.");
+      const worker = crewMember(db, user, input.employee_id, "employee_id");
+      const at = checkClockTime(input.occurred_at, now);
+      const refusal = clockRefusal(db, worker, input.kind, at, false);
+      if (refusal) throw problem("SEQUENCE_VIOLATION", refusal, [{ field: "occurred_at", message: refusal }]);
+      return created(recordClock(ctx, user, worker, input.kind, at, null));
+    }),
+
+    // ADD-41: "Mark all present" clocks several workers in at once. All or nothing.
+    r.post("/clock-events/batch", { permission: "attendance.mark" }, ({ ctx, body, user }) => {
+      const db = ctx.db();
+      const input = parseBody(CreateClockEventBatchRequest, body);
+      const at = checkClockTime(input.occurred_at, ctx.clock());
+      const workers = input.employee_ids.map((id, i) => crewMember(db, user, id, `employee_ids[${i}]`));
+      const errors = workers.flatMap((worker, i) => {
+        const refusal = clockRefusal(db, worker, input.kind, at, false);
+        return refusal ? [{ field: `employee_ids[${i}]`, message: refusal }] : [];
+      });
+      if (errors.length > 0) throw problem("SEQUENCE_VIOLATION", `Nobody was clocked in. ${errors.map((e) => e.message).join(" ")}`, errors);
+      const seen = new Set<string>();
+      const items = workers.filter((w) => !seen.has(w.id) && seen.add(w.id)).map((worker) => recordClock(ctx, user, worker, input.kind, at, null));
+      return created({ items });
     }),
 
     r.get("/clock-events", { permission: ["clock.self", "attendance.view"] }, ({ ctx, url, user }) => {

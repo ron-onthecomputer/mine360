@@ -1,5 +1,6 @@
 import { CreateFuelCountRequest, CreateFuelMovementRequest, type FuelMovement, type FuelReconRow, type IssueEstimate } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
+import { issuedLitres, plannedLitres } from "../planning";
 import { harareDate, harareDayBounds } from "../clock";
 import { computeEstimates } from "../estimates";
 import { byNewest, paginate, periodFilter } from "../helpers";
@@ -134,8 +135,8 @@ export function fuelHandlers(r: Router): HttpHandler[] {
     r.post("/fuel/movements", { permission: "fuel.issue" }, ({ ctx, body, user }) => {
       const db = ctx.db();
       const input = parseBody(CreateFuelMovementRequest, body);
-      // SCP-07: the Project Manager records fuel issues only while the site allows it (CQ-43).
-      if (input.kind === "issue" && user.person.role === "project_manager" && !db.settings.operating_rules.pm_may_record_fuel_issue) {
+      // SCP-07: the Site manager records fuel issues only while the site allows it (CQ-43, ADD-37).
+      if (input.kind === "issue" && user.person.role === "site_manager" && !db.settings.operating_rules.pm_may_record_fuel_issue) {
         throw problem("FORBIDDEN", "On this site only the Fuel Controller records fuel issues (Settings → Operating rules).");
       }
       const tank = db.fuelTanks.find((t) => t.id === input.tank_id);
@@ -174,6 +175,23 @@ export function fuelHandlers(r: Router): HttpHandler[] {
         evidence: input.evidence ?? null,
         level_after_l: input.kind === "issue" ? (input.level_after_l ?? null) : null,
       };
+      // ADD-58: an issue that takes the machine past its fuel plan for the day is recorded (it is a
+      // fact) and flagged for the Boss. With no plan for the day nothing is flagged.
+      if (input.kind === "issue" && machine) {
+        const date = harareDate(new Date(input.occurred_at));
+        const dayPlanned = db.dailyPlans.some((p) => p.date === date);
+        const planned = plannedLitres(db, machine.id, date);
+        const after = issuedLitres(db, machine.code, date) + input.litres;
+        if (dayPlanned && (planned === null || after > planned)) {
+          movement.beyond_plan = true;
+          db.notifications.unshift({
+            id: ctx.newId("ntf"), kind: "fuel_beyond_plan", severity: "warning", created_at: ctx.clock().toISOString(), acked_at: null,
+            title: `Fuel beyond plan: ${machine.code}`,
+            body: planned === null ? `${input.litres} L issued; ${machine.code} has no fuel planned for the day.` : `${after} L issued against ${planned} L planned for the day.`,
+            link: "/fuel",
+          });
+        }
+      }
       db.fuelMovements.push(movement);
       tank.book_balance_l += input.kind === "delivery" ? input.litres : -input.litres;
       return created(withEstimate(db, movement));

@@ -4,6 +4,8 @@ import { cn } from "../../lib/utils";
 export interface SubNavItem {
   to: string;
   label: string;
+  /** Match the path exactly (a tab whose path is the parent of the others). */
+  end?: boolean;
 }
 
 /**
@@ -18,6 +20,7 @@ export function SubNav({ label, items, className }: { label: string; items: SubN
           <li key={item.to}>
             <NavLink
               to={item.to}
+              end={item.end}
               className={({ isActive }) =>
                 cn(
                   "-mb-px inline-flex h-control items-center border-b-2 border-transparent text-sm font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground motion-reduce:transition-none",

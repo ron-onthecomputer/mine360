@@ -17,6 +17,7 @@ from app.modules.equipment.schemas import (
     CreateOperatingProfileRequest,
     EquipmentOut,
     OperatingProfileOut,
+    SetCarryCapacityRequest,
 )
 
 router = APIRouter(tags=["equipment"])
@@ -25,6 +26,7 @@ EquipmentReader = Annotated[AuthUser, Depends(require_permission("equipment.view
 ProfileReader = Annotated[AuthUser, Depends(require_permission("equipment.view"))]
 ProfileEditor = Annotated[AuthUser, Depends(require_permission("equipment.operating_profile.edit"))]
 Registrar = Annotated[AuthUser, Depends(require_permission("equipment.add"))]
+RegisterEditor = Annotated[AuthUser, Depends(require_permission("equipment.register.edit"))]
 
 
 @router.get("/equipment", response_model=Page[EquipmentOut], summary="The machine register")
@@ -80,4 +82,19 @@ async def create_profile(
     idem: IdempotencyDep,
 ) -> OperatingProfileOut:
     result = await service.create_profile(session, user, equipment_id, body, now=clock.now(), app=client_app(request))
+    return await idem.commit(session, result)
+
+
+@router.post(
+    "/equipment/{equipment_id}/carry-capacity",
+    response_model=EquipmentOut,
+    summary="Set a tipper's designed carry capacity (ADD-50)",
+)
+async def set_carry_capacity(
+    equipment_id: str, body: SetCarryCapacityRequest, request: Request, user: RegisterEditor, session: SessionDep,
+    clock: ClockDep, idem: IdempotencyDep,
+) -> EquipmentOut:  # fmt: skip
+    result = await service.set_carry_capacity(
+        session, user, equipment_id, body, now=clock.now(), app=client_app(request)
+    )
     return await idem.commit(session, result)

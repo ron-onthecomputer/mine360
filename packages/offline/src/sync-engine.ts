@@ -3,8 +3,8 @@
  * every 30 s. Each item keeps its Idempotency-Key for life, so a resend after a lost response
  * never creates a second report (INV-09). "Sent ✓" only after a 2xx.
  */
-import { createDelayNote, createProblemReport, normaliseError, problemMessage } from "@mine360/api-client";
-import type { OutboxDexie, OutboxItem } from "./outbox-db";
+import { createDelayNote, createProblemReport, createTripCount, normaliseError, problemMessage } from "@mine360/api-client";
+import { ORDERED_ENDPOINTS, type OutboxDexie, type OutboxItem } from "./outbox-db";
 
 export type SendItem = (item: OutboxItem) => Promise<{ id: string }>;
 
@@ -16,6 +16,8 @@ export const sendOutboxItem: SendItem = (item) => {
       return createProblemReport(item.payload, options);
     case "delay-notes":
       return createDelayNote(item.payload, options);
+    case "trip-counts":
+      return createTripCount(item.payload, options);
   }
 };
 
@@ -149,9 +151,17 @@ export class SyncEngine {
       .equals("pending")
       .filter((item) => force || item.nextAttemptAt <= this.now())
       .sortBy("createdAt");
+    // ADD-49: ordered kinds wait behind their oldest unsent item, so an undo never reaches the
+    // server before the tap it reverses (a tap still backing off blocks the ones after it).
+    const waiting = await this.db.items.where("status").anyOf("pending", "sending").sortBy("createdAt");
+    const blocked = new Set(ORDERED_ENDPOINTS.filter((e) => {
+      const oldest = waiting.find((i) => i.endpoint === e);
+      return oldest !== undefined && !due.some((d) => d.id === oldest.id);
+    }));
 
     for (const item of due) {
       if (this.stopped || !this.isOnline()) return;
+      if (blocked.has(item.endpoint)) continue;
       // Claim it: another tab or a parallel run must not send it at the same time.
       const claimed = await this.db.transaction("rw", this.db.items, async () => {
         const fresh = await this.db.items.get(item.id);
@@ -183,6 +193,7 @@ export class SyncEngine {
           });
           // No connection: the rest would fail the same way; wait for the next trigger.
           if (status === 0) return;
+          if (ORDERED_ENDPOINTS.includes(item.endpoint)) blocked.add(item.endpoint);
         } else {
           await this.db.items.update(item.id, { status: "rejected", attempts, lastError: text });
         }

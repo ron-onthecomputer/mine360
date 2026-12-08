@@ -18,7 +18,12 @@ export const MaterialRecordForm = CreateMaterialRecordRequest.extend({
   reporting_period: IsoDate.or(z.literal("")).refine((v) => v !== "", "Choose the reporting day"),
   /** Now in Harare local time: records may not be in the future. */
   now: LocalDateTime.optional(),
+  /** ADD-45: "" = no pile; required for stockpiled and plant_fed. */
+  pile_id: z.string(),
 }).superRefine((v, ctx) => {
+  if ((v.stage === "stockpiled" || v.stage === "plant_fed") && !v.pile_id) {
+    ctx.addIssue({ code: "custom", path: ["pile_id"], message: v.stage === "stockpiled" ? "Choose the pile it went to" : "Choose the pile it came from" });
+  }
   if (v.stage === "gold_recovered" && v.unit !== "g") {
     ctx.addIssue({ code: "custom", path: ["unit"], message: "Gold recovered is weighed in grams (g)" });
   }

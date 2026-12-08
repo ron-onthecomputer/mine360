@@ -14,10 +14,12 @@ export const Equipment = z.object({
   section_id: Id.nullish(),
   // CONTRACT-PROPOSAL (CQ-60): diesel or petrol (ADD-27).
   fuel_type: z.enum(["diesel", "petrol"]).nullish(),
+  // CONTRACT-PROPOSAL (CQ-69): ADD-50 a tipper's designed carry capacity when full (t).
+  designed_capacity_t: z.number().positive().nullish(),
 });
 export type Equipment = z.infer<typeof Equipment>;
 
-export const EQUIPMENT_CATEGORIES = ["excavator", "loader", "tipper", "dozer", "grader", "water_bowser", "generator", "pump", "other"] as const;
+export const EQUIPMENT_CATEGORIES = ["excavator", "loader", "tipper", "dozer", "grader", "water_bowser", "generator", "pump", "wash_plant", "other"] as const; // wash_plant: ADD-51 (CQ-68)
 export const EquipmentCategory = z.enum(EQUIPMENT_CATEGORIES);
 export type EquipmentCategory = z.infer<typeof EquipmentCategory>;
 
@@ -38,6 +40,8 @@ export const CreateEquipmentRequest = z.object({
   tank_capacity_l: z.number().positive(),
   section_id: Id.optional(),
   fuel_type: z.enum(["diesel", "petrol"]).optional(),
+  // CONTRACT-PROPOSAL (CQ-69): ADD-50 required for a tipper.
+  designed_capacity_t: z.number().positive().max(100).optional(),
 });
 export type CreateEquipmentRequest = z.infer<typeof CreateEquipmentRequest>;
 

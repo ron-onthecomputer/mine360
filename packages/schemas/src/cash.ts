@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BudgetCategory, CashBudgetCheck } from "./budget";
 import { Id, IsoDateTime, Money, PageParams } from "./common";
 
 export const CASH_REQUEST_STATES = [
@@ -53,14 +54,21 @@ export const CashRequest = z.object({
   unexplained: Money,
   events: z.array(CashEvent),
   receipts: z.array(Receipt),
+  // CONTRACT-PROPOSAL (CQ-67): ADD-39 the budget category and the budget check made when it was
+  // requested (null for requests made before budgets, ADD-38).
+  category: BudgetCategory.nullish(),
+  budget_check: CashBudgetCheck.nullish(),
 });
 export type CashRequest = z.infer<typeof CashRequest>;
 
 // CONTRACT-PROPOSAL: POST /cash-requests body not spelled out. Proposed below; response = CashRequest.
+// CONTRACT-PROPOSAL (CQ-67): ADD-39 every request names a budget category. Within the remaining
+// approved budget it is approved at once by the System; otherwise it waits for the Boss.
 export const CreateCashRequestRequest = z.object({
   section_id: Id,
   purpose: z.string().trim().min(1),
   amount: Money,
+  category: BudgetCategory,
 });
 export type CreateCashRequestRequest = z.infer<typeof CreateCashRequestRequest>;
 

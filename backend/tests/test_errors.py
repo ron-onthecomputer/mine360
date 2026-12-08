@@ -32,7 +32,7 @@ async def test_wrong_method_is_405_problem(client: AsyncClient) -> None:
 
 
 async def test_validation_errors_use_the_request_field_paths(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
 
     response = await client.post(
         "/api/v1/_test/nested",
@@ -47,7 +47,7 @@ async def test_validation_errors_use_the_request_field_paths(client: AsyncClient
 
 
 async def test_missing_fields_are_reported_by_name(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
 
     response = await client.post("/api/v1/_test/nested", json={}, headers={**session.headers, **idem()})
 
@@ -55,7 +55,7 @@ async def test_missing_fields_are_reported_by_name(client: AsyncClient, world: W
 
 
 async def test_invalid_json_is_a_validation_error(client: AsyncClient, world: World) -> None:
-    session = await sign_in(client, world.user("supervisor"))
+    session = await sign_in(client, world.user("farai"))
 
     response = await client.post(
         "/api/v1/_test/notes",

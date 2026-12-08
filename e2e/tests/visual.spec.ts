@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { APP, type AppId } from "./support/mocks";
-import { OWNER, THEMES, openDevice, settle, signInTo, type ViewportId } from "./support/screens";
+import { APP } from "./support/mocks";
+import { OWNER, THEMES, openDevice, settle, signInTo, type ScreenApp, type ViewportId } from "./support/screens";
 
 /**
  * Visual regression tests for the key screens (redesign.md D9), light and dark.
@@ -12,7 +12,7 @@ import { OWNER, THEMES, openDevice, settle, signInTo, type ViewportId } from "./
 
 interface KeyScreen {
   name: string;
-  app: AppId;
+  app: ScreenApp;
   path: string;
   viewport: ViewportId;
   /** false: capture signed out (the login page). */
@@ -26,9 +26,10 @@ const KEY_SCREENS: KeyScreen[] = [
   { name: "management-shift-work", app: "management", path: "/equipment/shift-work", viewport: "desktop" },
   { name: "management-cash", app: "management", path: "/cash", viewport: "desktop" },
   { name: "management-fuel-reconciliation", app: "management", path: "/fuel/reconciliation", viewport: "desktop" },
-  { name: "supervisor-shift-board", app: "supervisor", path: "/", viewport: "phone" },
-  { name: "supervisor-release", app: "supervisor", path: "/deployments/release", viewport: "phone" },
-  { name: "supervisor-deployment-detail", app: "supervisor", path: "/deployments/dep_ex01", viewport: "phone" },
+  // ADD-37: the Site manager's field screens, in Management on a phone.
+  { name: "management-shift-board-phone", app: "management", path: "/shift", viewport: "phone" },
+  { name: "management-release-phone", app: "management", path: "/deployments/release", viewport: "phone" },
+  { name: "management-deployment-detail-phone", app: "management", path: "/deployments/dep_ex01", viewport: "phone" },
   { name: "employee-today", app: "employee", path: "/", viewport: "phone" },
   { name: "employee-report-problem", app: "employee", path: "/report-problem", viewport: "phone" },
   { name: "admin-health", app: "admin", path: "/", viewport: "desktop" },

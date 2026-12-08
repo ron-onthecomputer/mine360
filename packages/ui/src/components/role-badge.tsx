@@ -1,5 +1,5 @@
 import type { Role } from "@mine360/schemas";
-import { BanknoteIcon, BriefcaseIcon, CrownIcon, FuelIcon, HardHatIcon, ShieldIcon, UserIcon, type LucideIcon } from "lucide-react";
+import { BanknoteIcon, CrownIcon, FuelIcon, HardHatIcon, ShieldCheckIcon, ShieldIcon, UserIcon, type LucideIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "../lib/utils";
 import { Badge } from "./ui/badge";
@@ -9,11 +9,11 @@ type Variant = ComponentProps<typeof Badge>["variant"];
 
 const LOOK: Record<Role, { icon: LucideIcon; variant: Variant }> = {
   boss: { icon: CrownIcon, variant: "default" },
-  project_manager: { icon: BriefcaseIcon, variant: "info" },
-  supervisor: { icon: HardHatIcon, variant: "sage" },
+  site_manager: { icon: HardHatIcon, variant: "info" },
   storekeeper: { icon: FuelIcon, variant: "outline" },
   cashier: { icon: BanknoteIcon, variant: "outline" },
   employee: { icon: UserIcon, variant: "secondary" },
+  guard: { icon: ShieldCheckIcon, variant: "secondary" },
   platform_admin: { icon: ShieldIcon, variant: "outline" },
 };
 

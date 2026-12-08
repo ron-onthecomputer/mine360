@@ -36,11 +36,11 @@ async def test_tanks_and_ledger(client: AsyncClient, riverbed: AsyncSession) -> 
     assert movements[-1]["kind"] == "delivery"
 
 
-async def test_supervisors_never_issue_fuel(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """SCP-10."""
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_employees_never_issue_fuel(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """SCP-10: only the Fuel Controller or a Site manager records a fuel issue."""
+    tinashe = await demo_sign_in(client, "employee", app="employee")
 
-    response = await client.post("/api/v1/fuel/movements", json=ISSUE, headers={**farai.headers, **idem()})
+    response = await client.post("/api/v1/fuel/movements", json=ISSUE, headers={**tinashe.headers, **idem()})
 
     assert response.status_code == 403
     assert response.json()["code"] == "FORBIDDEN"
@@ -76,7 +76,7 @@ async def test_the_fuel_controller_records_an_issue_and_the_book_follows(
 
 async def test_the_pm_records_issues_only_while_the_site_allows_it(client: AsyncClient, riverbed: AsyncSession) -> None:
     """SCP-07 + CQ-43 pm_may_record_fuel_issue."""
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     allowed = await client.post("/api/v1/fuel/movements", json=ISSUE, headers={**pm.headers, **idem()})
     await client.put(
@@ -113,7 +113,7 @@ async def test_a_count_records_the_variance_as_an_adjustment(client: AsyncClient
 
 async def test_reconciliation_keeps_four_separate_columns(client: AsyncClient, riverbed: AsyncSession) -> None:
     """INV-18: issued, field-recorded, estimated and sensor are never merged."""
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     everything = (await client.get("/api/v1/fuel/reconciliation", headers=pm.headers)).json()["items"]
     today = (
@@ -138,9 +138,12 @@ REQUEST = {"section_id": "sec_north", "equipment_id": "eq_fl01", "deployment_id"
            "reason": "Afternoon haul", "low_fuel": True}  # fmt: skip
 
 
-async def test_supervisor_requests_pm_approves_supervisor_confirms(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+async def test_a_request_beyond_the_plan_waits_for_the_boss_then_is_confirmed(
+    client: AsyncClient, riverbed: AsyncSession
+) -> None:
+    """ADD-58: FL 01 has 50 L planned today; 60 L is 10 L beyond it, so the Boss decides."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "boss")
 
     created = await client.post("/api/v1/fuel-requests", json=REQUEST, headers={**farai.headers, **idem()})
     request_id = created.json()["id"]
@@ -165,11 +168,15 @@ async def test_supervisor_requests_pm_approves_supervisor_confirms(client: Async
 
     assert created.status_code == 201
     assert created.json()["state"] == "requested"
+    assert created.json()["plan_check"] == {
+        "date": "2026-11-28", "planned_l": 50.0, "committed_l": 0.0, "remaining_l": 50.0, "within": False,
+        "over_l": 10.0,
+    }  # fmt: skip
     alert = (await riverbed.execute(select(Notification).where(Notification.kind == "low_fuel"))).scalar_one()
     assert alert.title == "Low fuel: 60 L for FL 01"
     assert early.status_code == 409
     assert farai_approves.status_code == 403
-    assert approved.json()["decided_by_name"] == "Tatenda Moyo"
+    assert approved.json()["decided_by_name"] == "Simba Mutasa"
     body = received.json()
     assert body["state"] == "received"
     # SCP-10: "lasts until" is a server estimate: 60 L ÷ 18 L/h = 3.3 h after receipt.
@@ -178,34 +185,41 @@ async def test_supervisor_requests_pm_approves_supervisor_confirms(client: Async
 
 
 async def test_rejection_needs_a_note_and_nobody_decides_their_own(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    boss = await demo_sign_in(client, "boss")
+    manager = await demo_sign_in(client, "manager")
     no_note = await client.post(
-        "/api/v1/fuel-requests/frq_fl01_topup/reject", json={}, headers={**pm.headers, **idem()}
+        "/api/v1/fuel-requests/frq_fl01_topup/reject", json={}, headers={**boss.headers, **idem()}
     )
+    by_manager = await client.post(
+        "/api/v1/fuel-requests/frq_fl01_topup/approve", json={}, headers={**manager.headers, **idem()}
+    )
+    # INV-21: a Boss given fuel.request too still cannot decide their own request.
     await client.put(
-        "/api/v1/settings/roles/project_manager",
-        json={"permissions": [*ROLE_PERMISSIONS["project_manager"], "fuel.request"], "version": 1},
-        headers={**pm.headers, **idem()},
+        "/api/v1/settings/roles/boss",
+        json={"permissions": [*ROLE_PERMISSIONS["boss"], "fuel.request"], "version": 1},
+        headers={**manager.headers, **idem()},
     )
-    pm = await demo_sign_in(client, "pm")
-    own = await client.post("/api/v1/fuel-requests", json=REQUEST, headers={**pm.headers, **idem()})
+    boss = await demo_sign_in(client, "boss")
+    own = await client.post("/api/v1/fuel-requests", json=REQUEST, headers={**boss.headers, **idem()})
     self_decided = await client.post(
-        f"/api/v1/fuel-requests/{own.json()['id']}/approve", json={}, headers={**pm.headers, **idem()}
+        f"/api/v1/fuel-requests/{own.json()['id']}/approve", json={}, headers={**boss.headers, **idem()}
     )
 
     assert no_note.status_code == 422
     assert no_note.json()["errors"] == [{"field": "note", "message": "A reason is required"}]
+    assert by_manager.status_code == 403
+    assert own.json()["state"] == "requested"
     assert self_decided.status_code == 403
 
 
-async def test_supervisors_see_only_their_sections_fuel_requests(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor", app="supervisor")
-    pm = await demo_sign_in(client, "pm")
+async def test_fuel_requests_are_site_wide_and_narrow_by_section(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """ADD-37: every Site manager sees every section's fuel requests."""
+    farai = await demo_sign_in(client, "farai", app="supervisor")
+    pm = await demo_sign_in(client, "manager")
 
     north = (await client.get("/api/v1/fuel-requests", headers=farai.headers)).json()["items"]
     everything = (await client.get("/api/v1/fuel-requests", headers=pm.headers)).json()["items"]
     south = await client.get("/api/v1/fuel-requests", params={"section_id": "sec_south"}, headers=farai.headers)
 
-    assert [r["id"] for r in north] == ["frq_fl01_topup"]
-    assert {r["id"] for r in everything} == {"frq_fl01_topup", "frq_ex02_low"}
-    assert south.json()["code"] == "SECTION_FORBIDDEN"
+    assert {r["id"] for r in north} == {r["id"] for r in everything} == {"frq_fl01_topup", "frq_ex02_low"}
+    assert [r["id"] for r in south.json()["items"]] == ["frq_ex02_low"]

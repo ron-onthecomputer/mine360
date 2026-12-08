@@ -27,7 +27,7 @@ async def test_first_admin_flow_creates_a_site_and_a_user_who_can_sign_in(
     )  # fmt: skip
     message = await create_user(
         db_session, settings,
-        _args("create-user", "--site-id", "site_acme", "--name", "Jane Doe", "--role", "project_manager",
+        _args("create-user", "--site-id", "site_acme", "--name", "Jane Doe", "--role", "site_manager",
               "--email", "jane@acme.example"),
         "correct horse battery",
     )  # fmt: skip
@@ -38,7 +38,7 @@ async def test_first_admin_flow_creates_a_site_and_a_user_who_can_sign_in(
     )  # fmt: skip
     me = login.json()["me"]
 
-    assert "Created project_manager Jane Doe" in message
+    assert "Created site_manager Jane Doe" in message
     assert login.status_code == 200
     assert me["site_id"] == "site_acme" and me["tenant_id"] == "ten_acme"
     # A site-wide role gets every section of the site.
@@ -57,7 +57,7 @@ async def test_create_user_refuses_duplicates_and_unknown_sections(
         "--name",
         "Sam",
         "--role",
-        "supervisor",
+        "employee",
         "--phone",
         "+263 77 999 0001",
     ]

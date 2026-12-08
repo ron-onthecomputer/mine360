@@ -28,7 +28,7 @@ async def test_pm_dashboard_puts_severity_first_and_keeps_estimates_apart(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
 ) -> None:
     late_clock(clock, "15:30")
-    d = await _dashboard(client, "pm", forecast_hours=3)
+    d = await _dashboard(client, "manager", forecast_hours=3)
 
     # SCP-01: critical items come before warnings.
     severities = [a["severity"] for a in d["attention"]]
@@ -53,26 +53,30 @@ async def test_pm_dashboard_puts_severity_first_and_keeps_estimates_apart(
     assert d["cameras"]["simulated"] is True
 
 
-async def test_supervisor_dashboard_is_limited_to_their_section(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """INV-20: a supervisor's home uses section_id; other sections are refused."""
-    farai = await demo_sign_in(client, "supervisor")
+async def test_the_shift_board_dashboard_narrows_to_one_section(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """ADD-37: a Site manager is site-wide; section_id narrows the shift board to one section.
+    INV-20: a role without overview.view is refused."""
+    farai = await demo_sign_in(client, "farai")
+    tinashe = await demo_sign_in(client, "employee", app="employee")
 
-    mine = await client.get("/api/v1/dashboard", params={"section_id": "sec_north"}, headers=farai.headers)
-    other = await client.get("/api/v1/dashboard", params={"section_id": "sec_south"}, headers=farai.headers)
+    north = await client.get("/api/v1/dashboard", params={"section_id": "sec_north"}, headers=farai.headers)
+    south = await client.get("/api/v1/dashboard", params={"section_id": "sec_south"}, headers=farai.headers)
+    employee = await client.get("/api/v1/dashboard", params={"section_id": "sec_north"}, headers=tinashe.headers)
 
-    assert mine.status_code == 200
-    assert "EX 02" not in [m["code"] for m in mine.json()["machines"]["items"]]
-    assert mine.json()["attendance"]["expected"] > 0
-    assert other.status_code == 403
-    assert other.json()["code"] == "SECTION_FORBIDDEN"
+    assert north.status_code == 200
+    assert "EX 02" not in [m["code"] for m in north.json()["machines"]["items"]]
+    assert north.json()["attendance"]["expected"] > 0
+    assert south.status_code == 200
+    assert "EX 02" in [m["code"] for m in south.json()["machines"]["items"]]
+    assert employee.status_code == 403
 
 
 async def test_delayed_is_distinct_from_idle(client: AsyncClient, riverbed: AsyncSession, clock: FixedClock) -> None:
     """SCP-04: FL 01 is released for 14:45 with a 15-min departure alert."""
     late_clock(clock, "14:50")
-    before = _machine(await _dashboard(client, "pm"), "FL 01")
+    before = _machine(await _dashboard(client, "manager"), "FL 01")
     late_clock(clock, "15:10")
-    after = _machine(await _dashboard(client, "pm"), "FL 01")
+    after = _machine(await _dashboard(client, "manager"), "FL 01")
 
     assert before["state"] == "idle"
     assert after["state"] == "delayed"
@@ -81,7 +85,7 @@ async def test_delayed_is_distinct_from_idle(client: AsyncClient, riverbed: Asyn
 
 
 async def test_resolving_the_breakdown_clears_broken(client: AsyncClient, riverbed: AsyncSession) -> None:
-    farai = await demo_sign_in(client, "supervisor")
+    farai = await demo_sign_in(client, "farai")
 
     resolved = await client.post(
         "/api/v1/problem-reports/prb_tt02_tyre/resolve", json={"note": "Tyre changed at base"},
@@ -94,12 +98,12 @@ async def test_resolving_the_breakdown_clears_broken(client: AsyncClient, riverb
 
 
 async def test_a_silent_tracker_makes_the_machine_stale(client: AsyncClient, riverbed: AsyncSession) -> None:
-    d = await _dashboard(client, "pm")
+    d = await _dashboard(client, "manager")
     assert _machine(d, "TT 03")["state"] == "stale"
     assert _machine(d, "TT 03")["reason"] == "GPS tracker not reporting"
 
     await riverbed.execute(update(GpsTracker).where(GpsTracker.equipment_id == "eq_tt03").values(status="ok"))
-    assert _machine(await _dashboard(client, "pm"), "TT 03")["state"] != "stale"
+    assert _machine(await _dashboard(client, "manager"), "TT 03")["state"] != "stale"
 
 
 async def test_fuel_rows_predict_refuel_only_while_working(
@@ -107,7 +111,7 @@ async def test_fuel_rows_predict_refuel_only_while_working(
 ) -> None:
     """SCP-05: refuel_by_at is an estimate with its assumptions, only for working machines."""
     late_clock(clock, "09:00")
-    rows = {r["equipment_code"]: r for r in (await _dashboard(client, "pm"))["fuel"]["rows"]}
+    rows = {r["equipment_code"]: r for r in (await _dashboard(client, "manager"))["fuel"]["rows"]}
 
     ex02 = rows["EX 02"]
     assert ex02["remaining_l"]["kind"] == "expected"
@@ -118,7 +122,7 @@ async def test_fuel_rows_predict_refuel_only_while_working(
 
 
 async def test_cash_card_needs_cash_view(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     settings = (await client.get("/api/v1/settings", headers=pm.headers)).json()
     boss = next(r for r in settings["roles"] if r["role"] == "boss")
     without = [p for p in boss["permissions"] if p not in ("cash.view", "cash.approve")]
@@ -129,7 +133,7 @@ async def test_cash_card_needs_cash_view(client: AsyncClient, riverbed: AsyncSes
     assert saved.status_code == 200, saved.text
 
     assert (await _dashboard(client, "boss"))["cash"] is None
-    assert (await _dashboard(client, "pm"))["cash"] is not None
+    assert (await _dashboard(client, "manager"))["cash"] is not None
 
 
 async def test_dashboard_permissions(client: AsyncClient, riverbed: AsyncSession) -> None:
@@ -138,7 +142,7 @@ async def test_dashboard_permissions(client: AsyncClient, riverbed: AsyncSession
         response = await client.get("/api/v1/dashboard", headers=who.headers)
         assert response.status_code == 403, alias
         assert response.json()["code"] == "FORBIDDEN"
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     bad = await client.get("/api/v1/dashboard", params={"forecast_hours": 25}, headers=pm.headers)
     assert bad.status_code == 422
     assert bad.json()["code"] == "VALIDATION_ERROR"
@@ -171,8 +175,7 @@ async def test_people_performance_keeps_figures_apart(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
 ) -> None:
     late_clock(clock, "23:30")
-    pm = await demo_sign_in(client, "pm")
-    farai = await demo_sign_in(client, "supervisor")
+    pm = await demo_sign_in(client, "manager")
 
     listed = (await client.get("/api/v1/people/performance", params={"limit": 200}, headers=pm.headers)).json()
     tinashe = next(p for p in listed["items"] if p["employee"]["name"] == "Tinashe Dube")
@@ -187,7 +190,8 @@ async def test_people_performance_keeps_figures_apart(
     assert general_hand["measured_t"] is None
     assert general_hand["cycles_accepted"] is None
     assert all(p["employee"]["name"] != "Tatenda Moyo" for p in listed["items"])
-    assert (await client.get("/api/v1/people/performance", headers=farai.headers)).status_code == 403
+    cashier = await demo_sign_in(client, "cashier")
+    assert (await client.get("/api/v1/people/performance", headers=cashier.headers)).status_code == 403
 
 
 # --- equipment CSV (INV-26) -----------------------------------------------------------------------------
@@ -197,7 +201,7 @@ async def test_equipment_csv_states_period_and_limit_first(
     client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
 ) -> None:
     late_clock(clock, "23:30")
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     response = await client.get("/api/v1/reports/equipment", params={"format": "csv"}, headers=pm.headers)
     lines = response.text.split("\n")
@@ -216,11 +220,12 @@ async def test_equipment_csv_states_period_and_limit_first(
 
 
 async def test_equipment_csv_needs_format_and_permission(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
-    farai = await demo_sign_in(client, "supervisor")
+    pm = await demo_sign_in(client, "manager")
+    nyasha = await demo_sign_in(client, "cashier")
 
     missing = await client.get("/api/v1/reports/equipment", headers=pm.headers)
-    forbidden = await client.get("/api/v1/reports/equipment", params={"format": "csv"}, headers=farai.headers)
+    # The cashier views reports but has no report.export.
+    forbidden = await client.get("/api/v1/reports/equipment", params={"format": "csv"}, headers=nyasha.headers)
 
     assert missing.status_code == 422
     assert missing.json()["code"] == "VALIDATION_ERROR"

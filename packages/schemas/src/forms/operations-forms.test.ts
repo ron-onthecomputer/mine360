@@ -69,6 +69,7 @@ describe("MaterialRecordForm", () => {
     occurred_at: "2026-11-27T09:00",
     reporting_period: "2026-11-27",
     now: "2026-11-27T10:00",
+    pile_id: "",
   };
 
   it("accepts a stage record with its method", () => {
@@ -81,6 +82,12 @@ describe("MaterialRecordForm", () => {
     });
     expect(issues(MaterialRecordForm.safeParse({ ...record, unit: "g" }))).toEqual({ unit: "Use t or m³ for material" });
     expect(MaterialRecordForm.safeParse({ ...record, stage: "gold_recovered", unit: "g", quantity: 36 }).success).toBe(true);
+  });
+
+  it("needs the pile for stockpiled and plant-fed records (ADD-45)", () => {
+    expect(issues(MaterialRecordForm.safeParse({ ...record, stage: "stockpiled" }))).toEqual({ pile_id: "Choose the pile it went to" });
+    expect(issues(MaterialRecordForm.safeParse({ ...record, stage: "plant_fed" }))).toEqual({ pile_id: "Choose the pile it came from" });
+    expect(MaterialRecordForm.safeParse({ ...record, stage: "stockpiled", pile_id: "pile_hg1" }).success).toBe(true);
   });
 
   it("requires the method and the reporting day", () => {

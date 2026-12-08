@@ -42,6 +42,16 @@ export const RegisterEquipmentForm = CreateEquipmentRequest.extend({
   tank_capacity_l: formNumber("Enter the tank size").pipe(z.number().positive("More than 0 L").max(100_000, "Check the tank size")),
   make_model: z.string().trim().max(80, "At most 80 characters"),
   section_id: z.string().min(1, "Choose a section"),
+  /** ADD-50: a tipper's designed carry capacity (t); NaN when empty. Required for tippers. */
+  designed_capacity_t: z.union([z.number(), z.nan()]).optional(),
+}).superRefine((v, ctx) => {
+  const capacity = v.designed_capacity_t;
+  const given = capacity !== undefined && Number.isFinite(capacity);
+  if (v.category === "tipper" && !given) {
+    ctx.addIssue({ code: "custom", path: ["designed_capacity_t"], message: "Enter how many tonnes a full load carries" });
+  } else if (given && (capacity <= 0 || capacity > 100)) {
+    ctx.addIssue({ code: "custom", path: ["designed_capacity_t"], message: "Between 0 and 100 t" });
+  }
 });
 export type RegisterEquipmentForm = z.input<typeof RegisterEquipmentForm>;
 export type RegisterEquipmentFormValues = z.output<typeof RegisterEquipmentForm>;

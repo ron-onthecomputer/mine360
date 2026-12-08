@@ -10,4 +10,5 @@ export const OUTBOX_STATUS_LABELS: Record<OutboxStatus, string> = {
 export const OUTBOX_ENDPOINT_LABELS: Record<OutboxEndpoint, string> = {
   "problem-reports": "Problem report",
   "delay-notes": "Delay note",
+  "trip-counts": "Trip count",
 };

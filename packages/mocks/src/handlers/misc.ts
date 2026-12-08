@@ -70,7 +70,7 @@ export function miscHandlers(r: Router): HttpHandler[] {
         body: input.description.trim().slice(0, 140),
         // SCP-13: a Safety stop is always critical.
         severity: kind === "safety_stop" ? "critical" : "warning",
-        link: "/more/problem-reports",
+        link: "/shift/problem-reports",
         created_at: receipt.received_at,
         acked_at: null,
       });

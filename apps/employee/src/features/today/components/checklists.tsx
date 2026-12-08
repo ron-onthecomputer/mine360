@@ -28,7 +28,7 @@ function Done({ title, checklist, extra }: { title: string; checklist: Checklist
       {no > 0 ? (
         <p className="flex items-center gap-2 text-sm font-semibold">
           <TriangleAlertIcon aria-hidden="true" className="size-4" />
-          {no} item(s) answered No — your supervisor was told.
+          {no} item(s) answered No — your manager was told.
         </p>
       ) : null}
       {extra ? <p className="text-sm">{extra}</p> : null}
@@ -181,7 +181,7 @@ export function EndChecklistCard({
           )}
         />
       ))}
-      <FormRow id="end-handover" label="Handed over to (next operator or supervisor)" error={errors.handover_to_name?.message}>
+      <FormRow id="end-handover" label="Handed over to (next operator or manager)" error={errors.handover_to_name?.message}>
         <Input className="h-control-lg" {...fieldAria("end-handover", errors.handover_to_name?.message)} {...form.register("handover_to_name")} />
       </FormRow>
       <FormRow id="end-note" label="Anything they should know? (optional)" error={errors.note?.message}>

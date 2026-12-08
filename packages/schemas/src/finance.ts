@@ -99,8 +99,16 @@ export const ReportSummary = z.object({
   from: IsoDate,
   to: IsoDate,
   production: z.array(z.object({ stage: MaterialStage, quantity: z.number().nonnegative().nullable(), unit: MaterialUnit })),
-  fuel: z.object({ issued_l: z.number(), field_recorded_l: z.number(), estimated_l: z.number(), rows_needing_review: z.number().int() }),
-  cash: z.object({ requests: z.number().int(), requested: Money, released: Money, verified: Money, returned: Money, unexplained: Money }),
+  // CONTRACT-PROPOSAL (CQ-70): planned_l and beyond_plan_l (ADD-58) beside the INV-18 columns.
+  fuel: z.object({
+    planned_l: z.number(), issued_l: z.number(), field_recorded_l: z.number(), estimated_l: z.number(), beyond_plan_l: z.number(),
+    rows_needing_review: z.number().int(),
+  }),
+  // CONTRACT-PROPOSAL (CQ-70): cash approved within the budget (System) and outside it (Boss), ADD-56.
+  cash: z.object({
+    requests: z.number().int(), requested: Money, within_plan: Money, outside_plan: Money, released: Money, verified: Money,
+    returned: Money, unexplained: Money,
+  }),
   equipment: z.array(z.object({ equipment_code: z.string(), deployments: z.number().int(), returned: z.number().int(), cancelled: z.number().int() })),
   attendance: z.object({ present: z.number().int(), late: z.number().int(), absent: z.number().int(), leave: z.number().int() }),
   alerts: z.object({ critical: z.number().int(), warning: z.number().int(), info: z.number().int() }),

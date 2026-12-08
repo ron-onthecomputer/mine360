@@ -2,7 +2,7 @@
 
     uv run python -m app.admin create-site --tenant-id ten_acme --tenant-name "Acme Mining" \
         --site-id site_acme --site-name "Acme North" --section sec_a="Pit A" --section sec_b="Pit B"
-    uv run python -m app.admin create-user --site-id site_acme --name "Jane Doe" --role project_manager \
+    uv run python -m app.admin create-user --site-id site_acme --name "Jane Doe" --role site_manager \
         --email jane@acme.example --section sec_a --section sec_b        (asks for the password)
     uv run python -m app.admin generate-jwt-keys --out /etc/mine360/keys
     uv run python -m app.admin record-backup                            (the nightly backup job)

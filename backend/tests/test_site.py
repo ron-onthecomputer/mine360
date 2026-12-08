@@ -18,11 +18,12 @@ from tests.conftest import demo_sign_in, idem
 
 ALIASES = {
     "boss": "boss",
-    "pm": "project_manager",
-    "supervisor": "supervisor",
+    "manager": "site_manager",
+    "farai": "site_manager",
     "employee": "employee",
     "storekeeper": "storekeeper",
     "cashier": "cashier",
+    "guard": "guard",
     "admin": "platform_admin",
 }
 
@@ -39,9 +40,9 @@ async def test_seed_is_idempotent_and_reset_rebuilds_it(
     users = await db_session.scalar(riverbed_users)
 
     assert await seed(db_session, clock, settings, reset=True) is True
-    assert await db_session.scalar(riverbed_users) == users == 16
+    assert await db_session.scalar(riverbed_users) == users == 17  # ADD-49: with the gate guard
     # Plus the platform demo's trial tenant (Phase 13), whose people never sign in here.
-    assert await db_session.scalar(select(func.count()).select_from(User)) == 16 + 3
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 17 + 3
 
 
 async def test_seed_refuses_production(
@@ -72,7 +73,7 @@ async def test_every_demo_user_signs_in_by_alias_email_or_phone(client: AsyncCli
         assert me["site_name"] == "Riverbed"
 
     by_email = await client.post(
-        "/api/v1/auth/login", json={"phone_or_email": "pm@riverbed.example", "password": "demo"}
+        "/api/v1/auth/login", json={"phone_or_email": "manager@riverbed.example", "password": "demo"}
     )
     by_phone = await client.post("/api/v1/auth/login", json={"phone_or_email": "+263771000003", "password": "demo"})
     assert by_email.json()["me"]["name"] == "Tatenda Moyo"
@@ -102,7 +103,7 @@ async def test_sections_list_names_and_supervisors(client: AsyncClient, riverbed
 
 
 async def test_geofences_list_every_kind(client: AsyncClient, riverbed: AsyncSession) -> None:
-    session = await demo_sign_in(client, "supervisor", app="supervisor")
+    session = await demo_sign_in(client, "farai", app="supervisor")
 
     items = (await client.get("/api/v1/geofences", headers=session.headers)).json()["items"]
 
@@ -118,7 +119,7 @@ async def test_geofences_list_every_kind(client: AsyncClient, riverbed: AsyncSes
 async def test_settings_are_readable_for_release_defaults_but_not_by_employees(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    supervisor = await demo_sign_in(client, "supervisor", app="supervisor")
+    supervisor = await demo_sign_in(client, "farai", app="supervisor")
     employee = await demo_sign_in(client, "employee", app="employee")
 
     allowed = await client.get("/api/v1/settings", headers=supervisor.headers)
@@ -132,15 +133,19 @@ async def test_settings_are_readable_for_release_defaults_but_not_by_employees(
         "pause_delay_after_min": 30,
         "slow_cycle_threshold_pct": 25,
         "pm_may_record_fuel_issue": True,
+        "baseline_t_per_l": 2.0,
     }
     assert body["version"] == 1
     assert body["updated_by_name"] == "Tatenda Moyo"
     assert [r["role"] for r in body["roles"]] == [
-        "boss", "project_manager", "supervisor", "employee", "storekeeper", "cashier",
+        "boss", "site_manager", "employee", "storekeeper", "cashier", "guard",
     ]  # fmt: skip
-    supervisor_role = next(r for r in body["roles"] if r["role"] == "supervisor")
-    assert "fuel.issue" not in supervisor_role["editable"]
-    assert supervisor_role["locked_reasons"][0]["permission"] == "fuel.issue"
+    # SCP-10: an employee can never be given fuel.issue; ADD-37: the Site manager always keeps Settings.
+    employee_role = next(r for r in body["roles"] if r["role"] == "employee")
+    assert "fuel.issue" not in employee_role["editable"]
+    assert employee_role["locked_reasons"][0]["permission"] == "fuel.issue"
+    manager_role = next(r for r in body["roles"] if r["role"] == "site_manager")
+    assert manager_role["locked_reasons"][0]["permission"] == "settings.manage"
     assert refused.status_code == 403
 
 
@@ -157,7 +162,7 @@ async def _rules(client: AsyncClient, headers: dict[str, str], version: int, **c
 
 
 async def test_pm_changes_operating_rules_with_optimistic_locking(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     headers = {**pm.headers}
 
     changed = await client.put(
@@ -181,7 +186,7 @@ async def test_pm_changes_operating_rules_with_optimistic_locking(client: AsyncC
 
 
 async def test_rule_ranges_are_validated(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     response = await client.put(
         "/api/v1/settings/operating-rules",
@@ -193,8 +198,8 @@ async def test_rule_ranges_are_validated(client: AsyncClient, riverbed: AsyncSes
     assert response.json()["errors"][0]["field"] == "pause_delay_after_min"
 
 
-async def test_only_the_pm_changes_settings(client: AsyncClient, riverbed: AsyncSession) -> None:
-    supervisor = await demo_sign_in(client, "supervisor", app="supervisor")
+async def test_only_site_managers_change_settings(client: AsyncClient, riverbed: AsyncSession) -> None:
+    supervisor = await demo_sign_in(client, "storekeeper")
 
     response = await client.put(
         "/api/v1/settings/operating-rules",
@@ -206,17 +211,17 @@ async def test_only_the_pm_changes_settings(client: AsyncClient, riverbed: Async
 
 
 async def test_locked_permissions_cannot_change(client: AsyncClient, riverbed: AsyncSession) -> None:
-    pm = await demo_sign_in(client, "pm")
-    supervisor_perms = [*ROLE_PERMISSIONS["supervisor"], "fuel.issue"]
-    pm_perms = [p for p in ROLE_PERMISSIONS["project_manager"] if p != "settings.manage"]
+    pm = await demo_sign_in(client, "manager")
+    supervisor_perms = [*ROLE_PERMISSIONS["employee"], "fuel.issue"]
+    pm_perms = [p for p in ROLE_PERMISSIONS["site_manager"] if p != "settings.manage"]
 
     supervisor_fuel = await client.put(
-        "/api/v1/settings/roles/supervisor",
+        "/api/v1/settings/roles/employee",
         json={"permissions": supervisor_perms, "version": 1},
         headers={**pm.headers, **idem()},
     )
     pm_without_settings = await client.put(
-        "/api/v1/settings/roles/project_manager",
+        "/api/v1/settings/roles/site_manager",
         json={"permissions": pm_perms, "version": 1},
         headers={**pm.headers, **idem()},
     )
@@ -232,7 +237,7 @@ async def test_locked_permissions_cannot_change(client: AsyncClient, riverbed: A
     )
 
     assert supervisor_fuel.status_code == 422
-    assert "SCP-10" in supervisor_fuel.json()["detail"]
+    assert "Fuel Controller" in supervisor_fuel.json()["detail"]
     assert pm_without_settings.status_code == 422
     assert platform.status_code == 422
     assert admin_role.status_code == 404
@@ -241,7 +246,7 @@ async def test_locked_permissions_cannot_change(client: AsyncClient, riverbed: A
 async def test_changed_role_permissions_apply_to_me_and_to_the_server(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     without_release = [p for p in ROLE_PERMISSIONS["cashier"] if p != "cash.release"]
 
     response = await client.put(

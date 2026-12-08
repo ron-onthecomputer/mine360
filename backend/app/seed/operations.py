@@ -1,7 +1,7 @@
 """Seed areas for Phases 6–10: fuel, cash, production, corrections, field work and notifications.
 
 Ported from packages/mocks/src/seed.ts; ids and figures match it (root CLAUDE.md §8: cash $200 →
-$180 verified → $20 returned; production 520 t delivered → 520 t fed → 500 t processed → 36 g).
+$180 verified → $20 returned; production 520 t stockpiled → 520 t fed → 500 t processed → 36 g).
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.budget.models import BudgetLine, BudgetPlan
+from app.modules.budget.service import period_label
 from app.modules.cash.models import CashEvent, CashRequest, Receipt
 from app.modules.corrections.models import Correction
 from app.modules.crew.models import CrewAssignment, CrewListConfirmation, CrewTask
@@ -46,6 +48,7 @@ EQUIPMENT_IDS = {
 PEOPLE = {
     "Farai Ncube": "usr_farai", "Blessing Zulu": "usr_blessing", "Tatenda Moyo": "usr_tatenda",
     "Nyasha Gumbo": "usr_nyasha", "Tinashe Dube": "usr_tinashe", "Chipo Sibanda": "usr_chipo",
+    "Simba Mutasa": "usr_simba", "System": "system",
 }  # fmt: skip
 
 
@@ -113,6 +116,9 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
                 reason="Top up before the afternoon load-and-haul to the wash plant", low_fuel=False,
                 state="requested", requested_by_id="usr_farai", requested_by_name="Farai Ncube",
                 requested_at=t("13:40"),
+                # ADD-58: FL 01 has 50 L planned today; 60 L is 10 L beyond the plan, so the Boss decides.
+                plan_check={"date": clock.today.isoformat(), "planned_l": 50, "committed_l": 0, "remaining_l": 50,
+                            "within": False, "over_l": 10},
             ),
             # Blessing's EX 02 top-up explains the 40 L field refuel: received, but no issue recorded.
             FuelRequest(
@@ -120,8 +126,11 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
                 equipment_code="EX 02", deployment_id=SOUTH_DEPLOYMENT, litres_requested=40,
                 reason="Gauge near reserve after the long dig", low_fuel=True, state="received",
                 requested_by_id="usr_blessing", requested_by_name="Blessing Zulu", requested_at=t("10:20"),
-                decided_by_id="usr_tatenda", decided_by_name="Tatenda Moyo", decided_at=t("10:28"),
-                decision_note="Approved — bowser to South pit", received_litres=40, received_at=t("10:55"),
+                decided_by_id="system", decided_by_name="System", decided_at=t("10:20"),
+                decision_note="Within the day's fuel plan (EX 02: 110 L planned, 0 L already approved)",
+                plan_check={"date": clock.today.isoformat(), "planned_l": 110, "committed_l": 0, "remaining_l": 110,
+                            "within": True, "over_l": None},
+                received_litres=40, received_at=t("10:55"),
                 received_confirmed_by_name="Blessing Zulu", lasts_until_at=t("12:44"),
                 lasts_assumptions=[
                     "40 L ÷ 22 L/h working (figures op_ex02_v1) = 1.8 h",
@@ -145,14 +154,81 @@ def _receipt_svg(label: str) -> bytes:
     ).encode()
 
 
+async def seed_budget(session: AsyncSession, clock: SeedClock) -> dict[str, tuple[str, Decimal]]:
+    """ADD-38: the week around the seed day, planned by Tatenda. The Boss approved fuel, food and parts,
+    has PPE still to decide and turned transport down (mock: seed.ts budgetPlans). Returns the
+    approved lines: {category: (line id, amount)}."""
+    starts_on, ends_on = clock.today - timedelta(days=3), clock.today + timedelta(days=3)
+    planned = datetime.combine(starts_on, clock.t("07:30").timetz())
+    decided = datetime.combine(starts_on, clock.t("09:00").timetz())
+    session.add(
+        BudgetPlan(
+            id="bp_week", tenant_id=TENANT, site_id=SITE, starts_on=starts_on, ends_on=ends_on, currency="USD",
+            note="Agreed at the start-of-week meeting", created_by_id="usr_tatenda", created_by_name="Tatenda Moyo",
+            created_at=planned,
+        )
+    )  # fmt: skip
+    await session.flush()
+    lines = [
+        ("bl_fuel", "fuel", "2000", "approved", None),
+        ("bl_food", "food", "300", "approved", None),
+        ("bl_parts", "parts", "400", "approved", None),
+        ("bl_ppe", "ppe", "150", "pending", None),
+        ("bl_transport", "transport", "100", "rejected", "Use the site truck for collections"),
+    ]
+    for line_id, category, amount, state, note in lines:
+        pending = state == "pending"
+        session.add(
+            BudgetLine(
+                id=line_id, plan_id="bp_week", category=category, amount=Decimal(amount), state=state,
+                proposed_by_id="usr_tatenda", proposed_by_name="Tatenda Moyo", proposed_at=planned,
+                decided_by_id=None if pending else "usr_simba", decided_by_name=None if pending else "Simba Mutasa",
+                decided_at=None if pending else decided, decision_note=note,
+            )
+        )  # fmt: skip
+    await session.flush()
+    return {c: (i, Decimal(a)) for i, c, a, state, _ in lines if state == "approved"}
+
+
+def _usd(value: Decimal | str | int) -> dict[str, str]:
+    return {"amount": f"{Decimal(value):.2f}", "currency": "USD"}
+
+
+def _budget_check(
+    clock: SeedClock, approved: dict[str, tuple[str, Decimal]], category: str, amount: str, spent_before: str
+) -> tuple[str | None, dict[str, Any]]:
+    """The check made when a seeded request was made (spent = approved before it), as the server does."""
+    starts_on, ends_on = clock.today - timedelta(days=3), clock.today + timedelta(days=3)
+    base: dict[str, Any] = {
+        "category": category, "plan_id": "bp_week", "starts_on": starts_on.isoformat(), "ends_on": ends_on.isoformat(),
+    }  # fmt: skip
+    if category not in approved:
+        return None, {**base, "line_id": None, "budget": None, "spent": _usd(0), "remaining": None, "within": False,
+                      "overrun": _usd(amount)}  # fmt: skip
+    line_id, budget = approved[category]
+    remaining = budget - Decimal(spent_before)
+    within = Decimal(amount) <= remaining
+    overrun = None if within else _usd(Decimal(amount) - max(remaining, Decimal(0)))
+    return line_id, {**base, "line_id": line_id, "budget": _usd(budget), "spent": _usd(spent_before),
+                     "remaining": _usd(remaining), "within": within, "overrun": overrun}  # fmt: skip
+
+
 async def seed_cash(session: AsyncSession, clock: SeedClock) -> None:
     t, y = clock.t, clock.y
+    approved = await seed_budget(session, clock)
+    week = period_label(clock.today - timedelta(days=3), clock.today + timedelta(days=3))
+    # ADD-39: (category, spent on its line before the request) for each seeded request.
+    budgets = {
+        "cr_ex01_hose": ("parts", "190"), "cr_south_welding": ("parts", "0"), "cr_north_water": ("other", "0"),
+        "cr_north_busfare": ("transport", "0"), "cr_north_grease": ("parts", "150"), "cr_south_airtime": ("other", "0"),
+        "cr_north_diesel": ("fuel", "0"),
+    }  # fmt: skip
     # (id, section, requester, purpose, amount, state, released, returned, events, receipts)
     # events: (id, kind, actor, time, amount, note); receipts: (id, amount, status, verified by, time)
     requests: list[tuple[Any, ...]] = [
         ("cr_ex01_hose", NORTH, "Farai Ncube", "Hydraulic hose and fittings for EX 01", "200", "accounted", "200", "20",
          [("ce_1", "requested", "Farai Ncube", t("06:30"), "200", None),
-          ("ce_2", "approved", "Tatenda Moyo", t("06:50"), "200", None),
+          ("ce_2", "approved", "System", t("06:30") + timedelta(seconds=1), "200", f"Within budget (Parts, {week})"),
           ("ce_3", "released", "Nyasha Gumbo", t("07:05"), "200", None),
           ("ce_4", "receipt_submitted", "Farai Ncube", t("08:40"), "180", "Bindura Hydraulics invoice 5531"),
           ("ce_5", "receipt_verified", "Nyasha Gumbo", t("09:10"), "180", None),
@@ -161,7 +237,7 @@ async def seed_cash(session: AsyncSession, clock: SeedClock) -> None:
         ("cr_south_welding", SOUTH, "Blessing Zulu", "Welding rods and grinding discs", "150", "partially_accounted",
          "150", "0",
          [("ce_7", "requested", "Blessing Zulu", y("07:10"), "150", None),
-          ("ce_8", "approved", "Tatenda Moyo", y("07:30"), "150", None),
+          ("ce_8", "approved", "System", y("07:10") + timedelta(seconds=1), "150", f"Within budget (Parts, {week})"),
           ("ce_9", "released", "Nyasha Gumbo", y("08:00"), "150", None),
           ("ce_10", "receipt_submitted", "Blessing Zulu", y("13:00"), "90", None),
           ("ce_11", "receipt_verified", "Nyasha Gumbo", y("16:00"), "90", None)],
@@ -171,23 +247,28 @@ async def seed_cash(session: AsyncSession, clock: SeedClock) -> None:
         ("cr_north_busfare", NORTH, "Tinashe Dube", "Bus fare to collect a filter from Bindura", "25", "approved", "0",
          "0",
          [("ce_13", "requested", "Tinashe Dube", t("09:40"), "25", None),
-          ("ce_14", "approved", "Tatenda Moyo", t("10:15"), "25", None)], []),
+          ("ce_14", "approved", "Simba Mutasa", t("10:15"), "25", "Approved outside the budget")], []),
         # Released to the demo employee yesterday: he still has to hand in the receipt.
         ("cr_north_grease", NORTH, "Tinashe Dube", "Grease and rags for EX 01", "40", "released", "40", "0",
          [("ce_g1", "requested", "Tinashe Dube", y("14:10"), "40", None),
-          ("ce_g2", "approved", "Tatenda Moyo", y("14:40"), "40", None),
+          ("ce_g2", "approved", "System", y("14:10") + timedelta(seconds=1), "40", f"Within budget (Parts, {week})"),
           ("ce_g3", "released", "Nyasha Gumbo", y("15:05"), "40", None)], []),
         ("cr_south_airtime", SOUTH, "Blessing Zulu", "Phone airtime", "30", "rejected", "0", "0",
          [("ce_15", "requested", "Blessing Zulu", y("09:00"), "30", None),
-          ("ce_16", "rejected", "Tatenda Moyo", y("09:30"), None, "Use the site phone allowance")], []),
+          ("ce_16", "rejected", "Simba Mutasa", y("09:30"), None, "Use the site phone allowance")], []),
+        # The client's example: fuel cash over the week's $2,000 fuel budget waits for the Boss.
+        ("cr_north_diesel", NORTH, "Tatenda Moyo", "Diesel from the Bindura depot (store tank low)", "2500",
+         "requested", "0", "0", [("ce_d1", "requested", "Tatenda Moyo", t("11:00"), "2500", None)], []),
     ]  # fmt: skip
     for req_id, section, requester, purpose, amount, state, released, returned, events, _receipts in requests:
+        category, spent_before = budgets[req_id]
+        line_id, check = _budget_check(clock, approved, category, amount, spent_before)
         session.add(
             CashRequest(
                 id=req_id, tenant_id=TENANT, site_id=SITE, section_id=section, requested_by_id=PEOPLE[requester],
                 requested_by_name=requester, purpose=purpose, amount=Decimal(amount), currency="USD", state=state,
                 released=Decimal(released), returned=Decimal(returned), created_at=events[0][3],
-                last_activity_at=events[-1][3],
+                last_activity_at=events[-1][3], category=category, budget_line_id=line_id, budget_check=check,
             )
         )  # fmt: skip
     await session.flush()
@@ -223,22 +304,27 @@ async def seed_production(session: AsyncSession, clock: SeedClock) -> None:
     # INV-16: each stage is its own record; the camera never counts gold.
     records = [
         ("mr_y_exc", "excavated", 480, "t", "Weighbridge tickets", y("13:30"), "Farai Ncube", yesterday, None, "North pit", None),
-        ("mr_y_del", "delivered", 470, "t", "Weighbridge tickets", y("14:00"), "Farai Ncube", yesterday, "mr_y_exc", "North pit", "Wash plant"),
+        ("mr_y_del", "stockpiled", 470, "t", "Weighbridge tickets", y("14:00"), "Farai Ncube", yesterday, "mr_y_exc", "North pit", "HG-1"),
         ("mr_y_fed", "plant_fed", 470, "t", "Plant feed log", y("15:30"), "Tatenda Moyo", yesterday, "mr_y_del", None, "Wash plant"),
         ("mr_y_proc", "processed", 455, "t", "Plant throughput meter", y("17:30"), "Tatenda Moyo", yesterday, "mr_y_fed", None, "Wash plant"),
         ("mr_y_gold", "gold_recovered", 31, "g", "Smelt house scale (sealed)", y("18:30"), "Tatenda Moyo", yesterday, "mr_y_proc", None, None),
         ("mr_exc", "excavated", 520, "t", "Weighbridge tickets (TT 01, TT 02)", t("13:20"), "Farai Ncube", today, None, "North pit", None),
-        ("mr_del", "delivered", 520, "t", "Weighbridge tickets (TT 01, TT 02)", t("13:40"), "Farai Ncube", today, "mr_exc", "North pit", "Wash plant"),
+        ("mr_del", "stockpiled", 520, "t", "Weighbridge tickets (TT 01, TT 02)", t("13:40"), "Farai Ncube", today, "mr_exc", "North pit", "HG-1"),
         ("mr_fed", "plant_fed", 520, "t", "Plant feed log", t("15:00"), "Tatenda Moyo", today, "mr_del", None, "Wash plant"),
         ("mr_proc", "processed", 500, "t", "Plant throughput meter", t("17:00"), "Tatenda Moyo", today, "mr_fed", None, "Wash plant"),
         ("mr_gold", "gold_recovered", 36, "g", "Smelt house scale (sealed)", t("18:00"), "Tatenda Moyo", today, "mr_proc", None, None),
     ]  # fmt: skip
+    # ADD-45, ADD-47: stockpiled onto HG-1 and fed from it; fed and gold belong to the wash plant's entry.
+    wash_runs = {"mr_y_fed": "wr_y", "mr_y_gold": "wr_y", "mr_fed": "wr_today", "mr_gold": "wr_today"}
     for record_id, stage, quantity, unit, method, at, by, period, linked, src, dst in records:
+        on_pile = stage in ("stockpiled", "plant_fed")
         session.add(
             MaterialRecord(
                 id=record_id, tenant_id=TENANT, site_id=SITE, stage=stage, quantity=quantity, unit=unit,
                 method=method, from_section=src, to_section=dst, linked_from_id=linked, confirmed_by_id=PEOPLE[by],
                 confirmed_by_name=by, occurred_at=at, reporting_period=period, created_at=at,
+                pile_id="pile_hg1" if on_pile else None, pile_name="HG-1 North high grade" if on_pile else None,
+                wash_run_id=wash_runs.get(record_id),
             )
         )  # fmt: skip
         await session.flush()
@@ -255,7 +341,7 @@ async def seed_production(session: AsyncSession, clock: SeedClock) -> None:
         ),
         Correction(
             id="cor_y_delivered", tenant_id=TENANT, site_id=SITE, target_type="material_record", target_id="mr_y_del",
-            section_id=None, field="quantity", target_label="Delivered · 470 t", old_value=470, new_value=475,
+            section_id=None, field="quantity", target_label="Stockpiled · 470 t", old_value=470, new_value=475,
             reason="Second weighbridge ticket WB-1182 was missed.", requested_by_id="usr_farai",
             requested_by_name="Farai Ncube", requested_at=y("16:00"), decision="accepted", decided_by_id="usr_tatenda",
             decided_by_name="Tatenda Moyo", decided_at=y("16:30"), decision_note="Matches weighbridge ticket WB-1182.",
@@ -497,7 +583,7 @@ async def seed_notifications(session: AsyncSession, clock: SeedClock) -> None:
         (3, "unexplained_cash", "critical", "$60 unexplained (South pit)", "Welding rods request: $150 released, $90 verified, nothing returned.", t("08:00"), "/cash/cr_south_welding", False, SOUTH, None, "unexplained_cash:cr_south_welding"),
         (4, "correction_pending", "info", "Correction waiting for a decision", "Farai Ncube asks to change EX 01 work start from 08:15 to 08:05.", t("13:31"), "/corrections/cor_ex01_start", False, NORTH, None, None),
         (5, "departure_gap", "info", "EX 01 left 18 min after release", "Released 07:00, camera departure 07:18.", t("07:19"), "/deployments/dep_ex01", True, NORTH, None, None),
-        (6, "attendance_mismatch", "warning", "Clock-in outside the site", "Nomsa Ndlovu clocked in 6.5 km from base camp (accuracy 35 m).", t("06:34"), "/people/attendance", False, SOUTH, None, None),
+        (6, "attendance_mismatch", "warning", "Not clocked in yet", "Rumbidzai Nyathi is not clocked in or marked: the shift started at 06:00.", t("06:20"), "/shift/attendance", False, NORTH, None, None),
         (7, "attendance_mismatch", "info", "Present without clock-in", "Takudzwa Banda is marked present but has no clock-in.", t("06:53"), "/people/attendance", False, NORTH, None, None),
         (8, "camera_offline", "warning", "Stockpile exit camera offline", "Last frame yesterday 17:42.", y("17:50"), "/cameras/cam_stockpile", False, None, None, f"camera:cam_stockpile:offline:{clock.yesterday.isoformat()}"),
         (9, "tracker_offline", "warning", "TT 03 tracker not reporting", "Last GPS fix 40 minutes ago.", t("12:10"), "/map", False, SOUTH, None, None),
@@ -505,7 +591,7 @@ async def seed_notifications(session: AsyncSession, clock: SeedClock) -> None:
         (11, "cash_release_needed", "info", "Approved cash to release: $25", "Tinashe Dube: bus fare to collect a filter.", t("10:15"), "/cash/cr_north_busfare", False, NORTH, "cashier", None),
         (12, "measurement_recorded", "info", "EX 01 measured 520 t", "Weighbridge tickets (TT 01, TT 02). Expected 576 t, camera estimate 552 t.", t("13:16"), "/deployments/dep_ex01", True, NORTH, None, None),
         (13, "deployment_returned", "info", "EX 01 back at base", "Camera return 14:05.", t("14:06"), "/deployments/dep_ex01", True, NORTH, None, None),
-        (14, "production_recorded", "info", "Gold recovered: 36 g", "From 500 t processed today.", t("18:01"), "/production", False, None, None, None),
+        (14, "production_recorded", "info", "Gold recovered: 36 g", "From 500 t processed today.", t("18:01"), "/production/funnel", False, None, None, None),
         (15, "geofence_breach", "critical", "TT 03 entered the riverbank buffer", "No-go zone, 10:42–10:44 (GPS).", t("10:44"), "/map", False, SOUTH, None, None),
         (16, "late_departure", "warning", "EX 02 departure confirmed by GPS only", "Base gate camera saw an unidentified vehicle at 07:06; needs review.", t("07:08"), "/cameras/review", True, SOUTH, None, None),
         (17, "slow_work", "info", "EX 01 cycles slower than normal (estimate)", "Median 84 s against a normal 60 s between 11:00 and 11:30. From the simulated camera feed.", t("11:31"), "/deployments/dep_ex01", True, NORTH, None, None),

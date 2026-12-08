@@ -8,6 +8,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.core.money import Money
 from app.core.types import UtcDateTime
+from app.modules.budget.schemas import BudgetCategory, CashBudgetCheck
 
 CashState = Literal["requested", "approved", "rejected", "released", "partially_accounted", "accounted", "closed"]
 
@@ -46,12 +47,17 @@ class CashRequestOut(BaseModel):
     unexplained: Money
     events: list[CashEventOut]
     receipts: list[ReceiptOut]
+    # CONTRACT-PROPOSAL (CQ-67): ADD-39 the budget category and the check made when it was requested.
+    category: BudgetCategory | None = None
+    budget_check: CashBudgetCheck | None = None
 
 
 class CreateCashRequestRequest(BaseModel):
     section_id: str
     purpose: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     amount: Money
+    # ADD-39 (CQ-67): within the remaining approved budget it is approved at once; otherwise the Boss decides.
+    category: BudgetCategory
 
 
 class CashActionRequest(BaseModel):

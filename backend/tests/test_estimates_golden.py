@@ -155,7 +155,7 @@ def test_rounding_matches_javascript() -> None:
 async def test_the_api_returns_the_golden_figures_for_the_seeded_example(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
 
     e = (await client.get("/api/v1/deployments/dep_ex01/estimates", headers=pm.headers)).json()
 
@@ -198,7 +198,7 @@ async def test_the_seed_has_230_cycles_inside_work_time_and_outside_the_pause(ri
 
 async def test_estimates_use_the_snapshot_not_the_current_figures(client: AsyncClient, riverbed: AsyncSession) -> None:
     """INV-05: new operating figures never change a released deployment."""
-    pm = await demo_sign_in(client, "pm")
+    pm = await demo_sign_in(client, "manager")
     created = await client.post(
         "/api/v1/equipment/eq_ex01/operating-profiles",
         json={

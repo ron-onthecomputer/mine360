@@ -2,16 +2,23 @@
  * The offline outbox (INV-22): one IndexedDB database per user and tenant, so another person
  * signing in on the same phone never sees or sends someone else's reports.
  */
-import type { CreateDelayNoteRequest, CreateProblemReportRequest } from "@mine360/schemas";
+import type { CreateDelayNoteRequest, CreateProblemReportRequest, CreateTripCountRequest } from "@mine360/schemas";
 import { Dexie, type EntityTable } from "dexie";
 
-/** Only these two submissions may wait offline (INV-22). Everything else needs the server (INV-23). */
+/**
+ * Only these submissions may wait offline (INV-22): problem reports, delay notes and, since ADD-49,
+ * the gate guard's trip taps and undos. Everything else needs the server (INV-23).
+ */
 export interface OutboxPayloads {
   "problem-reports": CreateProblemReportRequest;
   "delay-notes": CreateDelayNoteRequest;
+  "trip-counts": CreateTripCountRequest;
 }
 export type OutboxEndpoint = keyof OutboxPayloads;
-export const OUTBOX_ENDPOINTS = ["problem-reports", "delay-notes"] as const satisfies readonly OutboxEndpoint[];
+export const OUTBOX_ENDPOINTS = ["problem-reports", "delay-notes", "trip-counts"] as const satisfies readonly OutboxEndpoint[];
+
+/** Items of these kinds are sent strictly in order: an undo never overtakes the tap it reverses. */
+export const ORDERED_ENDPOINTS: readonly OutboxEndpoint[] = ["trip-counts"];
 
 /**
  * pending: waiting to send (also after a failed attempt that may succeed later).

@@ -90,9 +90,10 @@ async def make_world(session: AsyncSession, now: datetime) -> World:
     both = (world.north_id, world.south_id)
     people = [
         ("boss", "Simba Mutasa", "boss", both),
-        ("pm", "Tatenda Moyo", "project_manager", both),
-        ("supervisor", "Farai Ncube", "supervisor", (world.north_id,)),
-        ("supervisor_south", "Blessing Zulu", "supervisor", (world.south_id,)),
+        # ADD-37: three Site managers (site-wide), so one can decide what another requested (INV-21).
+        ("manager", "Tatenda Moyo", "site_manager", both),
+        ("farai", "Farai Ncube", "site_manager", both),
+        ("blessing", "Blessing Zulu", "site_manager", both),
         ("employee", "Tinashe Dube", "employee", (world.north_id,)),
         ("storekeeper", "Chipo Sibanda", "storekeeper", both),
         ("cashier", "Nyasha Gumbo", "cashier", both),

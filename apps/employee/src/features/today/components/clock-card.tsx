@@ -37,6 +37,8 @@ function siteText(e: ClockEvent) {
 }
 
 /**
+ * Self clock-in, shown only while the `employee_self_clock` flag is on (ADD-40; otherwise the
+ * Site manager clocks workers in and Today shows <WaitingForManagerCard>).
  * Clock in / Clock out with the phone's location (online only, INV-23). The position is taken
  * once per press; a retry after "Not saved" resends the same position with the same
  * Idempotency-Key (INV-09), so a lost answer never records two clock-ins.
@@ -162,7 +164,7 @@ export function ClockCard({ events, loading }: ClockCardProps) {
               <AlertTitle>
                 {result.kind === "in" ? "Clocked in" : "Clocked out"} at {formatHarare(result.occurred_at, "time")}
               </AlertTitle>
-              <AlertDescription>Inside the site · location accuracy ±{Math.round(result.accuracy_m)} m.</AlertDescription>
+              <AlertDescription>Inside the site · location accuracy ±{Math.round(result.accuracy_m ?? 0)} m.</AlertDescription>
             </Alert>
           ) : (
             <Alert variant="warning">
@@ -171,7 +173,7 @@ export function ClockCard({ events, loading }: ClockCardProps) {
                 {result.kind === "in" ? "Clocked in" : "Clocked out"} at {formatHarare(result.occurred_at, "time")} — outside the site boundary
               </AlertTitle>
               <AlertDescription>
-                It was saved. Your supervisor will see that you were outside the site (accuracy ±{Math.round(result.accuracy_m)} m).
+                It was saved. Your manager will see that you were outside the site (accuracy ±{Math.round(result.accuracy_m ?? 0)} m).
               </AlertDescription>
             </Alert>
           )

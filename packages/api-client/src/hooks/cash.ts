@@ -19,8 +19,9 @@ export function useCashRequests(params?: CashRequestListParams, options?: QueryO
   return useQuery({ ...options, queryKey: queryKeys.cash.list(params), queryFn: ({ signal }) => listCashRequests(params, { signal }) });
 }
 
-/** Cash totals feed the overview (spend today, unexplained balance). */
-const afterCashChange = (queryClient: QueryClient) => invalidate(queryClient, queryKeys.cash.all(), queryKeys.overview.all());
+/** Cash totals feed the overview (spend today, unexplained balance) and the budget's spent (ADD-39). */
+const afterCashChange = (queryClient: QueryClient) =>
+  invalidate(queryClient, queryKeys.cash.all(), queryKeys.overview.all(), queryKeys.budget.all(), queryKeys.dashboard.all(), queryKeys.executive.all());
 
 export interface CreateCashRequestVariables extends IdempotentVariables {
   body: CreateCashRequestRequest;

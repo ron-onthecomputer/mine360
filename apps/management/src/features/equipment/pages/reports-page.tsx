@@ -126,7 +126,7 @@ export function ReportsPage() {
   return (
     <RequirePermission
       perm="report.export"
-      fallback={<EmptyState icon={LockIcon} title="Exports are not available to your role" description="Ask the Project Manager for the report." />}
+      fallback={<EmptyState icon={LockIcon} title="Exports are not available to your role" description="Ask a Site manager for the report." />}
     >
       <ReportsForm />
     </RequirePermission>
