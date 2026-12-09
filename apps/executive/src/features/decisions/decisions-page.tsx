@@ -25,6 +25,7 @@ import {
 } from "@mine360/schemas";
 import {
   ActionDialog,
+  cn,
   EmptyState,
   ErrorState,
   FormRow,
@@ -160,7 +161,7 @@ function Item({
     <li
       className={panelClass(
         "well",
-        "flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between",
+        cn(BOX, "flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"),
       )}
     >
       <div className="flex min-w-0 flex-col gap-1">
@@ -172,6 +173,9 @@ function Item({
     </li>
   );
 }
+
+/** The Decisions page's boxes: square corners, the usual edge. */
+const BOX = "rounded-none";
 
 function Loading({
   query,
@@ -218,6 +222,7 @@ function BudgetLines() {
   );
   return (
     <SectionCard
+      className={BOX}
       title={`Budget lines (${pending.length})`}
       icon={ReceiptIcon}
       description="Each line is a week's money for one category. Cash within an approved line is approved at once by the System."
@@ -279,6 +284,7 @@ function CashOverBudget() {
   const items = requests.data?.items ?? [];
   return (
     <SectionCard
+      className={BOX}
       title={`Cash over budget (${items.length})`}
       icon={BanknoteIcon}
       description="Cash requests that do not fit what remains of an approved budget line."
@@ -331,6 +337,7 @@ function FuelBeyondPlan() {
   const items = requests.data?.items ?? [];
   return (
     <SectionCard
+      className={BOX}
       title={`Fuel beyond the plan (${items.length})`}
       icon={FuelIcon}
       description="Fuel within a machine's plan for the day is approved at once; beyond it, you decide."
@@ -400,7 +407,7 @@ function EmptyStateWhenNone() {
       icon={ThumbsUpIcon}
       title="Within the plan, you only watch"
       description="Cash within the weekly budget and fuel within the day's plan are approved at once by the System. You see them on the Summary."
-      className="py-6"
+      className={cn(BOX, "py-6")}
     />
   );
 }
