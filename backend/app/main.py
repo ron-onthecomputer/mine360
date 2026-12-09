@@ -28,6 +28,7 @@ from app.modules.crew.router import router as crew_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.deployments.router import router as deployments_router
 from app.modules.equipment.router import router as equipment_router
+from app.modules.executive.router import router as executive_router
 from app.modules.field.router import router as field_router
 from app.modules.finance.router import router as finance_router
 from app.modules.fuel.router import router as fuel_router
@@ -160,6 +161,7 @@ def create_app(
     api.include_router(team_router)
     api.include_router(crew_router)
     api.include_router(finance_router)
+    api.include_router(executive_router)
     app.include_router(api)
     # The positions socket lives at the origin root: {VITE_WS_URL}/ws/sites/{site_id}/positions.
     app.include_router(telematics_ws_router)

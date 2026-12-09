@@ -47,6 +47,7 @@ Permission = Literal[
     "production.view",
     "production.record",
     "trip.count",  # ADD-49 (CQ-69)
+    "executive.view",  # ADD-59 (CQ-70)
     "correction.request",
     "correction.decide",
     "field_report.create",
@@ -86,7 +87,7 @@ ROLE_PERMISSIONS: Final[Mapping[str, tuple[str, ...]]] = {
         "overview.view", "map.view", "shift.view", "equipment.view", "deployment.view", "attendance.view",
         "camera.view", "fuel.view", "fuel.request.decide", "cash.view", "cash.approve", "budget.approve",
         "production.view", "correction.decide", "people.view", "report.view", "report.export",
-        "chat.use",
+        "chat.use", "executive.view",
     ),
     # ADD-37: the Site manager does what the Project Manager and the section supervisor did, site-wide.
     # Crew requests go straight to the Site manager (no request.escalate); a requester never decides

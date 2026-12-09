@@ -19,12 +19,13 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 # Development-only secret. Production refuses to start with it (see _production_guards).
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me"  # noqa: S105
 
-# The four Vite dev servers (apps/*/vite.config.ts).
+# The Vite dev servers (apps/*/vite.config.ts).
 DEV_CORS_ORIGINS = [
     "http://localhost:5171",  # employee
     "http://localhost:5172",  # supervisor
     "http://localhost:5173",  # management
     "http://localhost:5174",  # admin
+    "http://localhost:5175",  # executive (ADD-59)
 ]
 
 
