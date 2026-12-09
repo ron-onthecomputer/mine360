@@ -8,6 +8,7 @@ their source (INV-01/02), bookings that make double booking impossible (INV-06),
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date as date_type
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -31,7 +32,7 @@ from app.modules.estimates import engine
 from app.modules.estimates.schemas import DeploymentEstimates
 from app.modules.field.models import Inspection
 from app.modules.identity.models import Section, User
-from app.modules.planning.queries import current_grading
+from app.modules.planning.queries import assert_fuel_allowed, current_grading
 from app.modules.shifts.models import Shift
 from app.modules.site.models import Geofence
 
@@ -693,6 +694,24 @@ async def end_pause(
     return pause_view(pause)
 
 
+async def _topped_up(session: AsyncSession, equipment_id: str, day: date_type) -> float:
+    """Litres recorded as added in the field to a machine on a date (fuel_added events)."""
+    start, end = local_day_bounds(day)
+    payloads = (
+        await session.execute(
+            select(DeploymentEvent.payload)
+            .join(Deployment, Deployment.id == DeploymentEvent.deployment_id)
+            .where(
+                Deployment.primary_equipment_id == equipment_id,
+                DeploymentEvent.kind == "fuel_added",
+                DeploymentEvent.occurred_at >= start,
+                DeploymentEvent.occurred_at < end,
+            )
+        )
+    ).scalars()
+    return sum(float(p.get("litres") or 0) for p in payloads)
+
+
 async def fuel_added(
     session: AsyncSession, user: AuthUser, deployment_id: str, body: FuelAddedRequest, *, now: datetime,
     app: str | None,
@@ -701,6 +720,13 @@ async def fuel_added(
     _assert_not_future(now, body.occurred_at, "occurred_at")
     _require_status(deployment, ("departed", "working", "paused", "finished"), "record fuel added")
     _not_before(body.occurred_at, await _first_at(session, deployment.id, "departed"), "the departure")
+    # ADD-58 (CQ-71): a top-up during a job is only recorded within the machine's plan for the day plus
+    # what the Boss approved; beyond it, a fuel request goes to the Boss first.
+    day = local_date(body.occurred_at)
+    await assert_fuel_allowed(
+        session, user.site_id, deployment.primary_equipment_id, deployment.primary_equipment_code, day,
+        body.litres, await _topped_up(session, deployment.primary_equipment_id, day),
+    )  # fmt: skip
     # A field note, never a ledger line (INV-18): the issue itself is recorded in the fuel ledger.
     _add_event(
         session, deployment, "fuel_added", body.occurred_at, user, now, {"litres": body.litres, "note": body.note}

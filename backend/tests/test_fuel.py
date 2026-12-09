@@ -17,7 +17,8 @@ ISSUE: dict[str, Any] = {
     "tank_id": "tank_main",
     "kind": "issue",
     "litres": 50,
-    "equipment_id": "eq_ex01",
+    # ADD-58 (CQ-71): WP 01 has 60 L planned today and none issued yet.
+    "equipment_id": "eq_wp01",
     "occurred_at": "2026-11-28T04:55:00Z",
     "evidence": "Issue slip 1050",
 }
@@ -30,9 +31,9 @@ async def test_tanks_and_ledger(client: AsyncClient, riverbed: AsyncSession) -> 
     movements = (await client.get("/api/v1/fuel/movements", headers=chipo.headers)).json()["items"]
 
     main = next(t for t in tanks if t["id"] == "tank_main")
-    assert main["book_balance_l"] == 7465  # 7 965 counted − 500 issued today
+    assert main["book_balance_l"] == 7625  # 7 965 counted − 340 issued today
     assert main["last_count"] == {"litres": 7965.0, "counted_at": "2026-11-27T16:00:00Z"}
-    assert movements[0]["id"] == "fm_fl01_pm"  # newest first
+    assert movements[0]["id"] == "fm_ex02_topup"  # newest first
     assert movements[-1]["kind"] == "delivery"
 
 
@@ -65,10 +66,10 @@ async def test_the_fuel_controller_records_an_issue_and_the_book_follows(
     )
 
     assert issued.status_code == 201
-    assert issued.json()["equipment_code"] == "EX 01"
+    assert issued.json()["equipment_code"] == "WP 01"
     assert issued.json()["recorded_by_name"] == "Chipo Sibanda"
     tank = await riverbed.get(FuelTank, "tank_main")
-    assert tank is not None and tank.book_balance_l == 7415
+    assert tank is not None and tank.book_balance_l == 7575
     assert too_much.json()["errors"][0]["field"] == "litres"
     assert no_machine.json()["errors"] == [{"field": "equipment_id", "message": "Required for an issue"}]
     assert overfill.json()["errors"] == [{"field": "litres", "message": "More than the tank can hold"}]
@@ -107,8 +108,8 @@ async def test_a_count_records_the_variance_as_an_adjustment(client: AsyncClient
 
     assert tank.json()["book_balance_l"] == 7450
     assert tank.json()["last_count"]["litres"] == 7450
-    adjustment = next(m for m in movements if m["kind"] == "count_adjustment" and m["litres"] == -15)
-    assert adjustment["evidence"] == "Count 7450 L vs book 7465 L"
+    adjustment = next(m for m in movements if m["kind"] == "count_adjustment" and m["litres"] == -175)
+    assert adjustment["evidence"] == "Count 7450 L vs book 7625 L"
 
 
 async def test_reconciliation_keeps_four_separate_columns(client: AsyncClient, riverbed: AsyncSession) -> None:
@@ -124,9 +125,9 @@ async def test_reconciliation_keeps_four_separate_columns(client: AsyncClient, r
     assert today == [
         {"equipment_code": "EX 01", "date": "2026-11-28", "issued_l": 100.0, "field_recorded_l": 0.0,
          "estimated_l": 101.0, "sensor_l": None, "variance_flag": False},
-        {"equipment_code": "EX 02", "date": "2026-11-28", "issued_l": 120.0, "field_recorded_l": 40.0,
+        {"equipment_code": "EX 02", "date": "2026-11-28", "issued_l": 110.0, "field_recorded_l": 40.0,
          "estimated_l": 149.0, "sensor_l": None, "variance_flag": True},
-        {"equipment_code": "FL 01", "date": "2026-11-28", "issued_l": 95.0, "field_recorded_l": 0.0,
+        {"equipment_code": "FL 01", "date": "2026-11-28", "issued_l": 40.0, "field_recorded_l": 0.0,
          "estimated_l": 54.5, "sensor_l": None, "variance_flag": True},
     ]  # fmt: skip
 
@@ -169,8 +170,8 @@ async def test_a_request_beyond_the_plan_waits_for_the_boss_then_is_confirmed(
     assert created.status_code == 201
     assert created.json()["state"] == "requested"
     assert created.json()["plan_check"] == {
-        "date": "2026-11-28", "planned_l": 50.0, "committed_l": 0.0, "remaining_l": 50.0, "within": False,
-        "over_l": 10.0,
+        "date": "2026-11-28", "planned_l": 50.0, "committed_l": 40.0, "remaining_l": 10.0, "within": False,
+        "over_l": 50.0,
     }  # fmt: skip
     alert = (await riverbed.execute(select(Notification).where(Notification.kind == "low_fuel"))).scalar_one()
     assert alert.title == "Low fuel: 60 L for FL 01"

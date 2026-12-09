@@ -38,7 +38,13 @@ from app.modules.fuel.schemas import (
     LastCount,
 )
 from app.modules.notifications.service import notify
-from app.modules.planning.queries import day_plan, fuel_plan_check, issued_litres, planned_litres
+from app.modules.planning.queries import (
+    assert_fuel_allowed,
+    day_plan,
+    fuel_plan_check,
+    issued_litres,
+    planned_litres,
+)
 from app.modules.planning.schemas import FuelPlanCheck
 from app.modules.site.service import settings_row
 
@@ -253,6 +259,12 @@ async def create_movement(
             f"Only {balance} L in {tank.name} by the book.",
             [("litres", f"More than the {balance} L book balance")],
         )
+    # ADD-58 (CQ-71): nothing is issued beyond the machine's plan for the day unless the Boss approved
+    # the extra, and nothing at all on a day with no plan.
+    if body.kind == "issue" and machine is not None:
+        day = local_date(body.occurred_at)
+        already = await issued_litres(session, machine.id, day)
+        await assert_fuel_allowed(session, user.site_id, machine.id, machine.code, day, body.litres, already)
     if body.kind == "delivery" and tank.book_balance_l + body.litres > tank.capacity_l:
         raise Problem(
             "VALIDATION_ERROR",
@@ -276,26 +288,12 @@ async def create_movement(
         level_after_l=body.level_after_l if body.kind == "issue" else None,
         created_at=now,
     )
-    # ADD-58: an issue that takes the machine past its fuel plan for the day is recorded (a fact) and
-    # flagged for the Boss. With no plan for the day nothing is flagged.
+    # ADD-58: past the plan line it can only be fuel the Boss approved; it is marked so.
     if body.kind == "issue" and machine is not None:
         day = local_date(body.occurred_at)
-        plan = await day_plan(session, user.site_id, day)
-        if plan is not None:
-            planned_l = planned_litres(plan, machine.id)
-            after = await issued_litres(session, machine.id, day) + body.litres
-            if planned_l is None or after > planned_l:
-                movement.beyond_plan = True
-                await notify(
-                    session, tenant_id=user.tenant_id, site_id=user.site_id, kind="fuel_beyond_plan",
-                    severity="warning", title=f"Fuel beyond plan: {machine.code}",
-                    body=(
-                        f"{_litres_text(body.litres)} L issued; {machine.code} has no fuel planned for the day."
-                        if planned_l is None
-                        else f"{_litres_text(after)} L issued against {_litres_text(planned_l)} L planned for the day."
-                    ),
-                    link="/fuel", recipient_role="boss", now=now,
-                )  # fmt: skip
+        planned_l = planned_litres(await day_plan(session, user.site_id, day), machine.id) or 0.0
+        if await issued_litres(session, machine.id, day) + body.litres > planned_l:
+            movement.beyond_plan = True
     session.add(movement)
     tank.book_balance_l = _round1(tank.book_balance_l + (body.litres if body.kind == "delivery" else -body.litres))
     await session.flush()
@@ -537,7 +535,8 @@ async def create_request(
         requested_at=now, decided_by_id="system" if check.within else None,
         decided_by_name="System" if check.within else None, decided_at=now if check.within else None,
         decision_note=(
-            f"Within the day's fuel plan ({machine.code}: {planned} L planned, {committed} L already approved)"
+            f"Within the day's fuel plan ({machine.code}: {planned} L planned, "
+            f"{committed} L already issued or approved)"
             if check.within else None
         ),
         plan_check=check.model_dump(mode="json"),

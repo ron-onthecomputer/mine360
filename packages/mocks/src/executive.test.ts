@@ -12,10 +12,11 @@ async function summary(token: string, period = DAY) {
 }
 
 describe("executive summary (ADD-54, ADD-56, ADD-58)", () => {
-  it("keeps planned, issued, field and estimated litres apart and counts fuel beyond the plan", async () => {
+  it("keeps planned, issued, field and estimated litres apart, and nothing went beyond the plan", async () => {
     const day = await summary(await login("boss"));
 
-    expect(day.fuel).toMatchObject({ planned_l: 440, issued_l: 500, field_recorded_l: 40, beyond_plan_l: 150, planned_t_per_l: 2.05, actual_t_per_l: 1.32, baseline_t_per_l: 2 });
+    // ADD-58 (CQ-71): every seeded issue is within the plan, so nothing is beyond it.
+    expect(day.fuel).toMatchObject({ planned_l: 440, issued_l: 340, field_recorded_l: 40, beyond_plan_l: 0, planned_t_per_l: 2.05, actual_t_per_l: 1.94, baseline_t_per_l: 2 });
   });
 
   it("splits cash approved within the budget (System) from cash the Boss approved outside it", async () => {
@@ -60,7 +61,7 @@ describe("executive summary (ADD-54, ADD-56, ADD-58)", () => {
   it("extends the period report with the plan and the budget (ADD-56, ADD-58)", async () => {
     const report = ReportSummary.parse((await call("GET", `/reports/summary?${DAY}`, { token: await login("boss") })).body);
 
-    expect(report.fuel).toMatchObject({ planned_l: 440, beyond_plan_l: 150 });
+    expect(report.fuel).toMatchObject({ planned_l: 440, beyond_plan_l: 0 });
     expect(report.cash).toMatchObject({ within_plan: usd("200.00"), outside_plan: usd("25.00") });
   });
 });

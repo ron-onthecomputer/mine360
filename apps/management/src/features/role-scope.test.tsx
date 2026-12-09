@@ -45,7 +45,8 @@ describe("Fuel requests (SCP-10)", () => {
     await user.click(within(form).getByLabelText("Report low fuel (raises an alert)"));
     await user.click(within(form).getByRole("button", { name: "Send fuel request" }));
     await waitFor(() => expect(mockApi.runtime.db().fuelRequests.filter((f) => f.equipment.code === "FL 01")).toHaveLength(2));
-    expect(mockApi.runtime.db().notifications[0]).toMatchObject({ kind: "low_fuel", severity: "warning" });
+    // FL 01 has 10 L of its plan left: 30 L also goes to the Boss as beyond the plan (ADD-58).
+    expect(mockApi.runtime.db().notifications.slice(0, 2).map((n) => n.kind)).toEqual(["fuel_beyond_plan", "low_fuel"]);
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument(); // the PM decides
 
   });

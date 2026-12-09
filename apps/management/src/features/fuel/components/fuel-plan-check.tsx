@@ -17,7 +17,7 @@ export function FuelPlanCheckNote({ request }: { request: FuelRequest }) {
         <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <span>
           <span className="font-semibold">Within the day's fuel plan</span> · approved by the System. {code}: {formatQty(check.planned_l, "L")} planned,{" "}
-          {formatQty(check.committed_l, "L")} already approved before this.
+          {formatQty(check.committed_l, "L")} already issued or approved before this.
         </span>
       </p>
     );
@@ -33,7 +33,7 @@ export function FuelPlanCheckNote({ request }: { request: FuelRequest }) {
         ) : (
           <>
             <span className="font-semibold">Beyond the day's fuel plan by {formatQty(check.over_l, "L")}.</span> {code}: {formatQty(check.planned_l, "L")} planned,{" "}
-            {formatQty(check.committed_l, "L")} already approved. The Boss decides.
+            {formatQty(check.committed_l, "L")} already issued or approved. The Boss decides.
           </>
         )}
       </span>

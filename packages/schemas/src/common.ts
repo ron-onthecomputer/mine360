@@ -71,6 +71,8 @@ export const ERROR_CODES = [
   "FORBIDDEN",
   // CONTRACT-PROPOSAL (CQ-68): ADD-43 release to a work area with no ore grading for the day.
   "ORE_GRADE_REQUIRED",
+  // CONTRACT-PROPOSAL (CQ-71): ADD-58 fuel beyond the day's plan without the Boss's approval, or no plan.
+  "FUEL_BEYOND_PLAN",
 ] as const;
 export const ErrorCode = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCode>;

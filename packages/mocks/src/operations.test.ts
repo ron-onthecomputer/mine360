@@ -67,8 +67,8 @@ describe("fuel requests (CQ-32, SCP-10)", () => {
     });
     expect(create.status).toBe(201);
     const request = FuelRequest.parse(create.body);
-    // FL 01 has 50 L planned today and nothing approved yet: 60 L is 10 L beyond the plan.
-    expect(request).toMatchObject({ state: "requested", plan_check: { planned_l: 50, committed_l: 0, remaining_l: 50, within: false, over_l: 10 } });
+    // FL 01 has 50 L planned today and 40 L issued: 60 L more is 50 L beyond the plan.
+    expect(request).toMatchObject({ state: "requested", plan_check: { planned_l: 50, committed_l: 40, remaining_l: 10, within: false, over_l: 50 } });
 
     // Receiving before approval is out of order.
     const early = await call("POST", `/fuel-requests/${request.id}/received`, { token: sup, body: { litres: 50, received_at: at("18:00") } });

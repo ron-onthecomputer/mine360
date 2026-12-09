@@ -33,7 +33,8 @@ async def test_a_fuel_issue_estimates_the_next_refill_and_the_output(
         {
             "tank_id": "tank_main",
             "kind": "issue",
-            "litres": 100,
+            # EX 01 had 100 L of its 110 L plan this morning (ADD-58): 5 L now, 5 L below.
+            "litres": 5,
             "equipment_id": "eq_ex01",
             "deployment_id": "dep_ex01",
             "occurred_at": "2026-11-28T04:50:00Z",
@@ -47,7 +48,7 @@ async def test_a_fuel_issue_estimates_the_next_refill_and_the_output(
         {
             "tank_id": "tank_main",
             "kind": "issue",
-            "litres": 50,
+            "litres": 5,
             "equipment_id": "eq_ex01",
             "occurred_at": "2026-11-28T04:55:00Z",
         },
@@ -74,7 +75,7 @@ async def test_a_site_manager_sees_each_machines_fuel_today(client: AsyncClient,
 
     by_code = {r["equipment_code"]: r for r in rows}
     assert {"EX 01", "FL 01", "TT 01", "TT 02", "EX 02", "TT 03"} <= set(by_code)
-    assert by_code["TT 02"]["issued_l"] == 55
+    assert by_code["TT 02"]["issued_l"] == 30
     assert by_code["TT 02"]["issues_today"][0]["recorded_by_name"]
     assert by_code["EX 01"]["fuel_type"] == "diesel"
     assert {r["equipment_code"] for r in south.json()} == {"EX 02", "TT 03"}

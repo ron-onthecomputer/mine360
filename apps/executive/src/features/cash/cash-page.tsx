@@ -1,5 +1,14 @@
-import { problemMessage, useCashRequests, useExecutiveSummary } from "@mine360/api-client";
-import { BUDGET_CATEGORY_LABELS, formatHarare, formatMoney, harareLocalToIso } from "@mine360/domain";
+import {
+  problemMessage,
+  useCashRequests,
+  useExecutiveSummary,
+} from "@mine360/api-client";
+import {
+  BUDGET_CATEGORY_LABELS,
+  formatHarare,
+  formatMoney,
+  harareLocalToIso,
+} from "@mine360/domain";
 import { isPositiveMoney, type CashRequest } from "@mine360/schemas";
 import {
   Badge,
@@ -45,9 +54,13 @@ const EVENT_LABELS: Record<string, string> = {
 
 /** ADD-56: who approved it: the System within the budget, or a person outside it. */
 function approval(request: CashRequest): string | null {
-  const approved = [...request.events].reverse().find((e) => e.kind === "approved");
+  const approved = [...request.events]
+    .reverse()
+    .find((e) => e.kind === "approved");
   if (!approved) return null;
-  return approved.actor_name === "System" ? "Within the budget (System)" : `Outside the budget (${approved.actor_name})`;
+  return approved.actor_name === "System"
+    ? "Within the budget (System)"
+    : `Outside the budget (${approved.actor_name})`;
 }
 
 /** One request with its whole history, each step its own line (INV-17, INV-21). */
@@ -61,12 +74,16 @@ function RequestItem({ request }: { request: CashRequest }) {
             <span className="font-medium">{request.purpose}</span>
             <span className="text-xs text-muted-foreground">
               {request.requested_by_name}
-              {request.category ? ` · ${BUDGET_CATEGORY_LABELS[request.category]}` : ""}
+              {request.category
+                ? ` · ${BUDGET_CATEGORY_LABELS[request.category]}`
+                : ""}
               {how ? ` · ${how}` : ""}
             </span>
           </span>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="tabular font-semibold">{formatMoney(request.amount)}</span>
+            <span className="tabular font-semibold">
+              {formatMoney(request.amount)}
+            </span>
             <Badge variant="outline">{STATE_LABELS[request.state]}</Badge>
             {isPositiveMoney(request.unexplained) ? (
               <Badge variant="destructive" className="gap-1">
@@ -76,12 +93,20 @@ function RequestItem({ request }: { request: CashRequest }) {
             ) : null}
           </span>
         </summary>
-        <ol aria-label={`History of ${request.purpose}`} className="mt-3 flex flex-col gap-1 border-t pt-3 text-sm">
+        <ol
+          aria-label={`History of ${request.purpose}`}
+          className="mt-3 flex flex-col gap-1 border-t pt-3 text-sm"
+        >
           {request.events.map((e) => (
             <li key={e.id} className="flex flex-wrap justify-between gap-2">
               <span>
-                <span className="font-medium">{EVENT_LABELS[e.kind] ?? e.kind}</span> by {e.actor_name}
-                {e.note ? <span className="text-muted-foreground"> — {e.note}</span> : null}
+                <span className="font-medium">
+                  {EVENT_LABELS[e.kind] ?? e.kind}
+                </span>{" "}
+                by {e.actor_name}
+                {e.note ? (
+                  <span className="text-muted-foreground"> — {e.note}</span>
+                ) : null}
               </span>
               <span className="tabular text-muted-foreground">
                 {e.amount ? `${formatMoney(e.amount)} · ` : ""}
@@ -111,23 +136,50 @@ export function CashPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Cash" description="Cash approved within the weekly budget (by the System) and outside it (by you), per category, and where every dollar is now." />
+      <PageHeader
+        title="Cash"
+        description="Cash approved within the weekly budget (by the System) and outside it (by you), per category, and where every dollar is now."
+      />
       <PeriodSwitch period={period} onChange={setPeriod} />
       {summary.isPending ? (
-        <Skeleton className="h-64 w-full" aria-label="Loading the cash summary" />
+        <Skeleton
+          className="h-64 w-full"
+          aria-label="Loading the cash summary"
+        />
       ) : summary.isError ? (
-        <ErrorState message={problemMessage(summary.error).detail} onRetry={() => void summary.refetch()} />
+        <ErrorState
+          message={problemMessage(summary.error).detail}
+          onRetry={() => void summary.refetch()}
+        />
       ) : s ? (
         <>
-          <SectionCard title="Where the money is" icon={BanknoteIcon} description="USD. Each state is its own figure.">
+          <SectionCard
+            title="Where the money is"
+            icon={BanknoteIcon}
+            description="USD. Each state is its own figure."
+          >
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <CountStat label="Released" value={formatMoney(s.cash.released)} />
-              <CountStat label="Receipts verified" value={formatMoney(s.cash.verified)} />
-              <CountStat label="Change returned" value={formatMoney(s.cash.returned)} />
+              <CountStat
+                label="Released"
+                value={formatMoney(s.cash.released)}
+              />
+              <CountStat
+                label="Receipts verified"
+                value={formatMoney(s.cash.verified)}
+              />
+              <CountStat
+                label="Change returned"
+                value={formatMoney(s.cash.returned)}
+              />
               <CountStat
                 label={
                   <>
-                    {isPositiveMoney(s.cash.unexplained) ? <TriangleAlertIcon aria-hidden="true" className="size-3.5" /> : null}
+                    {isPositiveMoney(s.cash.unexplained) ? (
+                      <TriangleAlertIcon
+                        aria-hidden="true"
+                        className="size-3.5"
+                      />
+                    ) : null}
                     Still to explain
                   </>
                 }
@@ -136,34 +188,68 @@ export function CashPage() {
               />
             </dl>
           </SectionCard>
-          <SectionCard title="Against the budget" icon={ReceiptIcon} description="Approved budget lines of the weeks that overlap the period, and what was approved within and outside them.">
+          <SectionCard
+            title="Against the budget"
+            icon={ReceiptIcon}
+            description="Approved budget lines of the weeks that overlap the period, and what was approved within and outside them."
+          >
             <div className="overflow-x-auto">
               <Table aria-label="Cash per budget category">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Approved budget</TableHead>
-                    <TableHead className="text-right">Within the budget (System)</TableHead>
-                    <TableHead className="text-right">Outside the budget (you)</TableHead>
-                    <TableHead className="text-right">Waiting for you</TableHead>
+                    <TableHead className="text-right">
+                      Approved budget
+                    </TableHead>
+                    <TableHead className="text-right">
+                      Within the budget (System)
+                    </TableHead>
+                    <TableHead className="text-right">
+                      Outside the budget (you)
+                    </TableHead>
+                    <TableHead className="text-right">
+                      Waiting for you
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {s.cash.categories.map((c) => (
                     <TableRow key={c.category}>
-                      <TableHead scope="row">{BUDGET_CATEGORY_LABELS[c.category]}</TableHead>
-                      <TableCell className="tabular text-right">{c.budget ? formatMoney(c.budget) : <span className="text-muted-foreground">No approved line</span>}</TableCell>
-                      <TableCell className="tabular text-right">{formatMoney(c.within_plan)}</TableCell>
-                      <TableCell className="tabular text-right">{formatMoney(c.outside_plan)}</TableCell>
-                      <TableCell className="tabular text-right">{formatMoney(c.waiting)}</TableCell>
+                      <TableHead scope="row">
+                        {BUDGET_CATEGORY_LABELS[c.category]}
+                      </TableHead>
+                      <TableCell className="tabular text-right">
+                        {c.budget ? (
+                          formatMoney(c.budget)
+                        ) : (
+                          <span className="text-muted-foreground">
+                            No approved line
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="tabular text-right">
+                        {formatMoney(c.within_plan)}
+                      </TableCell>
+                      <TableCell className="tabular text-right">
+                        {formatMoney(c.outside_plan)}
+                      </TableCell>
+                      <TableCell className="tabular text-right">
+                        {formatMoney(c.waiting)}
+                      </TableCell>
                     </TableRow>
                   ))}
                   <TableRow className="font-semibold">
                     <TableHead scope="row">All categories</TableHead>
                     <TableCell />
-                    <TableCell className="tabular text-right">{formatMoney(s.cash.within_plan)}</TableCell>
-                    <TableCell className="tabular text-right">{formatMoney(s.cash.outside_plan)}</TableCell>
-                    <TableCell className="tabular text-right">{formatMoney(s.cash.waiting.amount)}</TableCell>
+                    <TableCell className="tabular text-right">
+                      {formatMoney(s.cash.within_plan)}
+                    </TableCell>
+                    <TableCell className="tabular text-right">
+                      {formatMoney(s.cash.outside_plan)}
+                    </TableCell>
+                    <TableCell className="tabular text-right">
+                      {formatMoney(s.cash.waiting.amount)}
+                    </TableCell>
                   </TableRow>
                 </TableBody>
               </Table>
@@ -178,9 +264,14 @@ export function CashPage() {
         {requests.isPending ? (
           <Skeleton className="h-40 w-full" aria-label="Loading the requests" />
         ) : requests.isError ? (
-          <ErrorState message={problemMessage(requests.error).detail} onRetry={() => void requests.refetch()} />
+          <ErrorState
+            message={problemMessage(requests.error).detail}
+            onRetry={() => void requests.refetch()}
+          />
         ) : inPeriod.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No cash request was made in this period.</p>
+          <p className="text-sm text-muted-foreground">
+            No cash request was made in this period.
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {inPeriod.map((r) => (

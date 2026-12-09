@@ -1,6 +1,6 @@
 import { CreateFuelCountRequest, CreateFuelMovementRequest, type FuelMovement, type FuelReconRow, type IssueEstimate } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
-import { issuedLitres, plannedLitres } from "../planning";
+import { assertFuelAllowed, issuedLitres, plannedLitres } from "../planning";
 import { harareDate, harareDayBounds } from "../clock";
 import { computeEstimates } from "../estimates";
 import { byNewest, paginate, periodFilter } from "../helpers";
@@ -158,6 +158,12 @@ export function fuelHandlers(r: Router): HttpHandler[] {
           { field: "litres", message: `More than the ${tank.book_balance_l} L book balance` },
         ]);
       }
+      // ADD-58 (CQ-71): nothing is issued beyond the machine's plan for the day unless the Boss
+      // approved the extra, and nothing at all on a day with no plan.
+      if (input.kind === "issue" && machine) {
+        const date = harareDate(new Date(input.occurred_at));
+        assertFuelAllowed(db, machine, date, input.litres, issuedLitres(db, machine.code, date));
+      }
       if (input.kind === "delivery" && tank.book_balance_l + input.litres > tank.capacity_l) {
         throw problem("VALIDATION_ERROR", `${tank.name} holds ${tank.capacity_l} L.`, [
           { field: "litres", message: "More than the tank can hold" },
@@ -175,22 +181,10 @@ export function fuelHandlers(r: Router): HttpHandler[] {
         evidence: input.evidence ?? null,
         level_after_l: input.kind === "issue" ? (input.level_after_l ?? null) : null,
       };
-      // ADD-58: an issue that takes the machine past its fuel plan for the day is recorded (it is a
-      // fact) and flagged for the Boss. With no plan for the day nothing is flagged.
+      // ADD-58: past the plan line it can only be fuel the Boss approved; it is marked so.
       if (input.kind === "issue" && machine) {
         const date = harareDate(new Date(input.occurred_at));
-        const dayPlanned = db.dailyPlans.some((p) => p.date === date);
-        const planned = plannedLitres(db, machine.id, date);
-        const after = issuedLitres(db, machine.code, date) + input.litres;
-        if (dayPlanned && (planned === null || after > planned)) {
-          movement.beyond_plan = true;
-          db.notifications.unshift({
-            id: ctx.newId("ntf"), kind: "fuel_beyond_plan", severity: "warning", created_at: ctx.clock().toISOString(), acked_at: null,
-            title: `Fuel beyond plan: ${machine.code}`,
-            body: planned === null ? `${input.litres} L issued; ${machine.code} has no fuel planned for the day.` : `${after} L issued against ${planned} L planned for the day.`,
-            link: "/fuel",
-          });
-        }
+        movement.beyond_plan = issuedLitres(db, machine.code, date) + input.litres > (plannedLitres(db, machine.id, date) ?? 0);
       }
       db.fuelMovements.push(movement);
       tank.book_balance_l += input.kind === "delivery" ? input.litres : -input.litres;

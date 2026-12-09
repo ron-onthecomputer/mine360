@@ -186,9 +186,10 @@ export type SetTaskPlanRequest = z.infer<typeof SetTaskPlanRequest>;
 /* ----------------------------------- fuel against the plan --------------------------------- */
 
 /**
- * ADD-58: a fuel request measured against the machine's planned litres for the day. Within the
- * plan it is approved at once by the System; beyond it (or with no plan for the machine) the Boss
- * decides. `committed_l` = litres already approved for that machine that day.
+ * ADD-58: a fuel request measured against the machine's allowance for the day: its planned litres
+ * plus any extra the Boss approved. Within it the request is approved at once by the System; beyond
+ * it (or with no plan) the Boss decides. `committed_l` = litres already issued to that machine that
+ * day plus requests approved but not yet received (CQ-71); `remaining_l` = the allowance left.
  */
 // CONTRACT-PROPOSAL (CQ-68)
 export const FuelPlanCheck = z.object({

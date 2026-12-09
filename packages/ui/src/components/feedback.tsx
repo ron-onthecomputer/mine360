@@ -1,4 +1,12 @@
-import { CheckIcon, InboxIcon, LoaderCircleIcon, RotateCcwIcon, TriangleAlertIcon, WifiOffIcon, type LucideIcon } from "lucide-react";
+import {
+  CheckIcon,
+  InboxIcon,
+  LoaderCircleIcon,
+  RotateCcwIcon,
+  TriangleAlertIcon,
+  WifiOffIcon,
+  type LucideIcon,
+} from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { useOnlineStatus } from "../hooks/use-online-status";
 import { cn } from "../lib/utils";
@@ -9,7 +17,9 @@ import { Button } from "./ui/button";
 /* NeedsConnectionButton (INV-23)                                                             */
 /* ------------------------------------------------------------------------------------------ */
 
-export interface NeedsConnectionButtonProps extends ComponentProps<typeof Button> {
+export interface NeedsConnectionButtonProps extends ComponentProps<
+  typeof Button
+> {
   /** Force the offline state (tests, or a known-unreachable server). Default: navigator.onLine. */
   offline?: boolean;
 }
@@ -18,11 +28,22 @@ export interface NeedsConnectionButtonProps extends ComponentProps<typeof Button
  * A button for actions that need the server (deployment actions, attendance, approvals). Offline
  * it is disabled and says "Needs connection" instead of hiding (MASTER §9). Never optimistic.
  */
-export function NeedsConnectionButton({ offline, disabled, children, className, ...props }: NeedsConnectionButtonProps) {
+export function NeedsConnectionButton({
+  offline,
+  disabled,
+  children,
+  className,
+  ...props
+}: NeedsConnectionButtonProps) {
   const online = useOnlineStatus();
   const isOffline = offline ?? !online;
   return (
-    <Button disabled={disabled || isOffline} data-offline={isOffline || undefined} className={className} {...props}>
+    <Button
+      disabled={disabled || isOffline}
+      data-offline={isOffline || undefined}
+      className={className}
+      {...props}
+    >
       {isOffline ? (
         <>
           <WifiOffIcon aria-hidden="true" />
@@ -51,12 +72,24 @@ export interface SaveStateIndicatorProps {
   className?: string;
 }
 
-export function SaveStateIndicator({ state, onRetry, error, className }: SaveStateIndicatorProps) {
+export function SaveStateIndicator({
+  state,
+  onRetry,
+  error,
+  className,
+}: SaveStateIndicatorProps) {
   return (
-    <div role="status" aria-live="polite" className={cn("flex min-h-control items-center gap-2 text-sm", className)}>
+    <div
+      role="status"
+      aria-live="polite"
+      className={cn("flex min-h-control items-center gap-2 text-sm", className)}
+    >
       {state === "saving" && (
         <span className="flex items-center gap-1.5 text-muted-foreground">
-          <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin" />
+          <LoaderCircleIcon
+            aria-hidden="true"
+            className="size-4 animate-spin"
+          />
           Saving…
         </span>
       )}
@@ -96,17 +129,30 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({ title, description, icon: Icon = InboxIcon, children, className }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  description,
+  icon: Icon = InboxIcon,
+  children,
+  className,
+}: EmptyStateProps) {
   return (
     <section
       aria-label={title}
-      className={cn("flex flex-col items-center gap-3 rounded-2xl border border-dashed border-input bg-card px-6 py-10 text-center", className)}
+      className={cn(
+        "flex flex-col items-center gap-3  border border-dashed border-input bg-card px-6 py-10 text-center",
+        className,
+      )}
     >
       <span className="flex size-12 items-center justify-center rounded-full bg-muted">
         <Icon aria-hidden="true" className="size-6 text-muted-foreground" />
       </span>
       <h2 className="text-base font-medium">{title}</h2>
-      {description ? <p className="max-w-prose text-sm text-muted-foreground">{description}</p> : null}
+      {description ? (
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
       {children}
     </section>
   );
@@ -120,13 +166,22 @@ export interface ErrorStateProps {
   className?: string;
 }
 
-export function ErrorState({ title = "This could not be loaded", message, onRetry, className }: ErrorStateProps) {
+export function ErrorState({
+  title = "This could not be loaded",
+  message,
+  onRetry,
+  className,
+}: ErrorStateProps) {
   return (
     <Alert variant="destructive" className={className}>
       <TriangleAlertIcon aria-hidden="true" />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-2">
-        {message ? <p>{message}</p> : <p>Check your connection and try again.</p>}
+        {message ? (
+          <p>{message}</p>
+        ) : (
+          <p>Check your connection and try again.</p>
+        )}
         {onRetry ? (
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             <RotateCcwIcon aria-hidden="true" />
@@ -153,19 +208,39 @@ export interface PageHeaderProps {
 }
 
 /** The page's single h1 (focus target on route change, MASTER §8). */
-export function PageHeader({ title, description, badges, actions, className }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  description,
+  badges,
+  actions,
+  className,
+}: PageHeaderProps) {
   return (
-    <header className={cn("flex flex-wrap items-end justify-between gap-3", className)}>
+    <header
+      className={cn(
+        "flex flex-wrap items-end justify-between gap-3",
+        className,
+      )}
+    >
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 tabIndex={-1} className="text-2xl font-medium tracking-tight outline-none focus-visible:outline-3 lg:text-3xl">
+          <h1
+            tabIndex={-1}
+            className="text-2xl font-medium tracking-tight outline-none focus-visible:outline-3 lg:text-3xl"
+          >
             {title}
           </h1>
           {badges}
         </div>
-        {description ? <p className="max-w-prose text-sm text-muted-foreground touch:text-base">{description}</p> : null}
+        {description ? (
+          <p className="max-w-prose text-sm text-muted-foreground touch:text-base">
+            {description}
+          </p>
+        ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </header>
   );
 }
@@ -178,7 +253,10 @@ export function OfflineBanner({ className }: { className?: string }) {
     <Alert variant="info" className={className}>
       <WifiOffIcon aria-hidden="true" />
       <AlertTitle>You are offline</AlertTitle>
-      <AlertDescription>Actions that need the server show "Needs connection" until you are back online.</AlertDescription>
+      <AlertDescription>
+        Actions that need the server show "Needs connection" until you are back
+        online.
+      </AlertDescription>
     </Alert>
   );
 }

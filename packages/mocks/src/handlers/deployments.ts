@@ -14,7 +14,7 @@ import {
   type Pause,
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
-import { gradingOf } from "../planning";
+import { assertFuelAllowed, gradingOf } from "../planning";
 import { z } from "zod";
 import { harareDate, harareDayBounds } from "../clock";
 import { computeEstimates } from "../estimates";
@@ -425,6 +425,14 @@ export function deploymentHandlers(r: Router): HttpHandler[] {
       assertNotFuture(req.ctx, input.occurred_at, "occurred_at");
       requireStatus(deployment, ["departed", "working", "paused", "finished"], "record fuel added");
       notBefore(input.occurred_at, eventsOf(db, deployment.id, "departed")[0]?.occurred_at, "the departure");
+      // ADD-58 (CQ-71): a top-up during a job is only recorded within the machine's plan for the day
+      // plus what the Boss approved; beyond it, a fuel request goes to the Boss first.
+      const date = harareDate(new Date(input.occurred_at));
+      const machineDeployments = new Set(db.deployments.filter((d) => d.primary_equipment.id === deployment.primary_equipment.id).map((d) => d.id));
+      const toppedUp = db.events
+        .filter((e) => e.kind === "fuel_added" && machineDeployments.has(e.deployment_id) && harareDate(new Date(e.occurred_at)) === date)
+        .reduce((sum, e) => sum + (typeof e.payload.litres === "number" ? e.payload.litres : 0), 0);
+      assertFuelAllowed(db, deployment.primary_equipment, date, input.litres, toppedUp);
       addEvent(req.ctx, deployment, "fuel_added", input.occurred_at, req.user, { litres: input.litres, note: input.note });
       return ok(deployment);
     }),

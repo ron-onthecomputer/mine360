@@ -85,17 +85,17 @@ async def test_material_record_rules(client: AsyncClient, riverbed: AsyncSession
 async def test_cost_per_tonne_uses_processed_tonnes_and_lists_its_costs(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
-    """INV-19: verified receipts $180 + 500 L × $1.60 = $980 over 500 t processed."""
+    """INV-19: verified receipts $180 + 340 L × $1.60 = $724 over 500 t processed."""
     boss = await demo_sign_in(client, "boss")
 
     report = (await client.get("/api/v1/reports/cost-per-tonne", headers=boss.headers)).json()
 
-    assert report["total_cost"] == {"amount": "980.00", "currency": "USD"}
+    assert report["total_cost"] == {"amount": "724.00", "currency": "USD"}
     assert report["processed_t"] == 500
-    assert report["cost_per_tonne"] == {"amount": "1.96", "currency": "USD"}
+    assert report["cost_per_tonne"] == {"amount": "1.45", "currency": "USD"}
     assert report["included_costs"] == [
         "Cash spend: verified receipts (180.00 USD)",
-        "Diesel issued: 500 L at 1.60 USD/L (assumed rate, not from invoices)",
+        "Diesel issued: 340 L at 1.60 USD/L (assumed rate, not from invoices)",
     ]
 
 
@@ -170,7 +170,7 @@ async def test_fuel_ledger_corrections_apply_on_read(client: AsyncClient, riverb
 
     assert next(m for m in movements if m["id"] == "fm_tt02")["litres"] == 65
     stored = await riverbed.get(FuelMovement, "fm_tt02")
-    assert stored is not None and stored.litres == 55
+    assert stored is not None and stored.litres == 30
 
 
 async def test_correction_targets_fields_and_scope_are_checked(client: AsyncClient, riverbed: AsyncSession) -> None:

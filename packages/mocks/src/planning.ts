@@ -4,6 +4,7 @@ import type { DailyPlan, EstimateValue, FuelPlanCheck, OreGrading, ProductionPla
 import { harareDate } from "./clock";
 import { computeEstimates } from "./estimates";
 import { actualTonnesPerLitre } from "./stockpiles";
+import { problem } from "./problems";
 import type { MockDailyPlan, MockDb, MockOreGrading } from "./types";
 
 const round = (n: number, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits;
@@ -133,21 +134,66 @@ export function planPeriod(db: MockDb, from: string, to: string, now: Date): Pro
   };
 }
 
-/** ADD-58: litres already approved for a machine on a date (fuel requests approved or received). */
-function committedLitres(db: MockDb, equipmentId: string, date: string): number {
+/** ADD-58: extra litres the Boss approved for a machine on a date, beyond its plan (CQ-71). */
+export function approvedExtraLitres(db: MockDb, equipmentId: string, date: string): number {
   return db.fuelRequests
-    .filter((f) => f.equipment.id === equipmentId && (f.state === "approved" || f.state === "received") && harareDate(new Date(f.requested_at)) === date)
+    .filter(
+      (f) =>
+        f.equipment.id === equipmentId &&
+        (f.state === "approved" || f.state === "received") &&
+        f.decided_by_name !== "System" &&
+        harareDate(new Date(f.requested_at)) === date,
+    )
+    .reduce((s, f) => s + (f.plan_check?.over_l ?? f.litres_requested), 0);
+}
+
+/**
+ * ADD-58 (CQ-71): what a machine may get on a date: its plan line plus the extra the Boss approved.
+ * null when the day has no fuel plan: then nothing flows until a Site manager plans it.
+ */
+export function fuelAllowance(db: MockDb, equipmentId: string, date: string): { planned_l: number | null; allowance_l: number } | null {
+  const plan = db.dailyPlans.find((p) => p.date === date);
+  if (!plan) return null;
+  const planned = plan.fuel_lines.find((l) => l.equipment_id === equipmentId)?.fuel_l ?? null;
+  return { planned_l: planned, allowance_l: round((planned ?? 0) + approvedExtraLitres(db, equipmentId, date)) };
+}
+
+/** Litres approved for a machine on a date and not yet received (so not in the ledger yet). */
+function approvedNotReceived(db: MockDb, equipmentId: string, date: string): number {
+  return db.fuelRequests
+    .filter((f) => f.equipment.id === equipmentId && f.state === "approved" && harareDate(new Date(f.requested_at)) === date)
     .reduce((s, f) => s + f.litres_requested, 0);
 }
 
-/** ADD-58: is this request within the machine's planned fuel for the day? No plan line = beyond. */
+/** ADD-58: is this request within what the machine may still get today? No plan = beyond. */
 export function fuelPlanCheck(db: MockDb, equipmentId: string, date: string, litres: number): FuelPlanCheck {
-  const line = db.dailyPlans.find((p) => p.date === date)?.fuel_lines.find((l) => l.equipment_id === equipmentId);
-  const committed = round(committedLitres(db, equipmentId, date));
-  if (!line) return { date, planned_l: null, committed_l: committed, remaining_l: null, within: false, over_l: litres };
-  const remaining = round(line.fuel_l - committed);
+  const code = db.equipment.find((e) => e.id === equipmentId)?.code ?? "";
+  const issued = round(issuedLitres(db, code, date) + approvedNotReceived(db, equipmentId, date));
+  const allowance = fuelAllowance(db, equipmentId, date);
+  if (!allowance) return { date, planned_l: null, committed_l: issued, remaining_l: null, within: false, over_l: litres };
+  const remaining = round(allowance.allowance_l - issued);
   const within = litres <= remaining;
-  return { date, planned_l: line.fuel_l, committed_l: committed, remaining_l: remaining, within, over_l: within ? null : round(litres - Math.max(remaining, 0)) };
+  return { date, planned_l: allowance.planned_l, committed_l: issued, remaining_l: remaining, within, over_l: within ? null : round(litres - Math.max(remaining, 0)) };
+}
+
+/**
+ * ADD-58 (CQ-71): fuel is never handed out beyond the day's plan without the Boss's approval, and not
+ * at all on a day with no plan. `already` is what this kind of record holds for the machine that day.
+ */
+export function assertFuelAllowed(db: MockDb, machine: { id: string; code: string }, date: string, litres: number, already: number): void {
+  const allowance = fuelAllowance(db, machine.id, date);
+  if (!allowance) {
+    throw problem("FUEL_BEYOND_PLAN", `There is no fuel plan for ${date}. A Site manager plans the day's fuel first.`, [
+      { field: "litres", message: "No fuel plan for this day" },
+    ]);
+  }
+  const left = round(Math.max(allowance.allowance_l - already, 0));
+  if (litres > left) {
+    const why = allowance.planned_l === null ? `${machine.code} has no fuel planned for the day` : `${machine.code} has ${left} L left of its ${allowance.allowance_l} L for the day`;
+    throw problem("FUEL_BEYOND_PLAN", `${why}. Ask the Boss to approve the rest with a fuel request.`, [
+      { field: "litres", message: left > 0 ? `At most ${left} L without the Boss's approval` : "Nothing left without the Boss's approval" },
+    ]);
+  }
 }
 
 /** ADD-58: fuel issued to a machine on a date, for flagging issues beyond the plan. */

@@ -62,12 +62,14 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
         ("fm_delivery", "delivery", 6000, clock.days_ago(3, "10:00"), None, None, "Delivery note DN-88213"),
         ("fm_count_adj", "count_adjustment", -35, y("18:00"), None, None, "Dip count 7 965 L vs book 8 000 L"),
         ("fm_ex01", "issue", 100, t("06:20"), "EX 01", EXAMPLE_DEPLOYMENT, "Issue slip 1041"),
-        ("fm_tt01", "issue", 60, t("06:25"), "TT 01", EXAMPLE_DEPLOYMENT, "Issue slip 1042"),
-        ("fm_tt02", "issue", 55, t("06:28"), "TT 02", EXAMPLE_DEPLOYMENT, "Issue slip 1043"),
+        # ADD-58 (CQ-71): every issue stays within the machine's plan for the day (seed/planning.py).
+        ("fm_tt01", "issue", 30, t("06:25"), "TT 01", EXAMPLE_DEPLOYMENT, "Issue slip 1042"),
+        ("fm_tt02", "issue", 30, t("06:28"), "TT 02", EXAMPLE_DEPLOYMENT, "Issue slip 1043"),
         ("fm_fl01_am", "issue", 40, t("06:30"), "FL 01", EXAMPLE_DEPLOYMENT, "Issue slip 1044"),
-        ("fm_ex02", "issue", 120, t("06:35"), "EX 02", SOUTH_DEPLOYMENT, "Issue slip 1045"),
-        ("fm_tt03", "issue", 70, t("06:38"), "TT 03", SOUTH_DEPLOYMENT, "Issue slip 1046"),
-        ("fm_fl01_pm", "issue", 55, t("14:20"), "FL 01", RELEASED_DEPLOYMENT, "Issue slip 1047"),
+        ("fm_ex02", "issue", 70, t("06:35"), "EX 02", SOUTH_DEPLOYMENT, "Issue slip 1045"),
+        ("fm_tt03", "issue", 30, t("06:38"), "TT 03", SOUTH_DEPLOYMENT, "Issue slip 1046"),
+        # EX 02's low-fuel top-up, approved by the System within its plan (110 L).
+        ("fm_ex02_topup", "issue", 40, t("10:40"), "EX 02", SOUTH_DEPLOYMENT, "Issue slip 1047 (approved top-up)"),
     ]
     issued = sum(litres for _, kind, litres, *_ in movements if kind == "issue")
     session.add_all(
@@ -116,19 +118,20 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
                 reason="Top up before the afternoon load-and-haul to the wash plant", low_fuel=False,
                 state="requested", requested_by_id="usr_farai", requested_by_name="Farai Ncube",
                 requested_at=t("13:40"),
-                # ADD-58: FL 01 has 50 L planned today; 60 L is 10 L beyond the plan, so the Boss decides.
-                plan_check={"date": clock.today.isoformat(), "planned_l": 50, "committed_l": 0, "remaining_l": 50,
-                            "within": False, "over_l": 10},
+                # ADD-58: FL 01 has 50 L planned today and was issued 40 L: 60 L more is 50 L beyond, so
+                # the Boss decides, and FL 01 gets no more fuel until he approves.
+                plan_check={"date": clock.today.isoformat(), "planned_l": 50, "committed_l": 40, "remaining_l": 10,
+                            "within": False, "over_l": 50},
             ),
-            # Blessing's EX 02 top-up explains the 40 L field refuel: received, but no issue recorded.
+            # Blessing's EX 02 top-up: the 40 L field refuel, issued from the store (fm_ex02_topup).
             FuelRequest(
                 id="frq_ex02_low", tenant_id=TENANT, site_id=SITE, section_id=SOUTH, equipment_id="eq_ex02",
                 equipment_code="EX 02", deployment_id=SOUTH_DEPLOYMENT, litres_requested=40,
                 reason="Gauge near reserve after the long dig", low_fuel=True, state="received",
                 requested_by_id="usr_blessing", requested_by_name="Blessing Zulu", requested_at=t("10:20"),
                 decided_by_id="system", decided_by_name="System", decided_at=t("10:20"),
-                decision_note="Within the day's fuel plan (EX 02: 110 L planned, 0 L already approved)",
-                plan_check={"date": clock.today.isoformat(), "planned_l": 110, "committed_l": 0, "remaining_l": 110,
+                decision_note="Within the day's fuel plan (EX 02: 110 L planned, 70 L already issued or approved)",
+                plan_check={"date": clock.today.isoformat(), "planned_l": 110, "committed_l": 70, "remaining_l": 40,
                             "within": True, "over_l": None},
                 received_litres=40, received_at=t("10:55"),
                 received_confirmed_by_name="Blessing Zulu", lasts_until_at=t("12:44"),

@@ -15,11 +15,12 @@ describe("summary (ADD-54)", () => {
     await signIn("boss");
     const attention = await screen.findByRole("region", { name: "Needs your attention" });
     expect(within(attention).getByText("4 decision(s) wait for you")).toBeInTheDocument();
-    expect(within(attention).getByText("150 L issued beyond the fuel plan")).toBeInTheDocument();
+    // ADD-58: nothing was issued beyond the plan, so nothing is flagged for it.
+    expect(within(attention).queryByText(/issued beyond the fuel plan/)).not.toBeInTheDocument();
     const fuel = await card(/^Fuel/);
     expect(fuel).toHaveTextContent("Planned440 L");
-    expect(fuel).toHaveTextContent("Issued from the store500 L");
-    expect(fuel).toHaveTextContent("Beyond the plan150 L");
+    expect(fuel).toHaveTextContent("Issued from the store340 L");
+    expect(fuel).toHaveTextContent("Beyond the plan0 L");
     expect(within(fuel).getByRole("link", { name: "Fuel: open the plan and forecast" })).toHaveAttribute("href", expect.stringMatching(/^\/plan\?date=/));
   });
 
@@ -57,7 +58,8 @@ describe("machines (ADD-55)", () => {
     expect(row("EX 01")).toHaveTextContent("100 / 110");
     expect(row("TT 01")).toHaveTextContent("Kudakwashe Marufu (crew list)");
     expect(row("TT 02")).toHaveTextContent("Nobody recorded");
-    expect(row("FL 01")).toHaveTextContent("beyond plan");
+    expect(row("FL 01")).toHaveTextContent("40 / 50");
+    expect(row("FL 01")).not.toHaveTextContent("beyond plan");
     expect(row("GEN 01")).toHaveTextContent("Not used");
   });
 });
@@ -105,7 +107,7 @@ describe("decisions (ADD-59)", () => {
     renderApp("/decisions");
     const user = await signIn("boss");
     const fuel = await card(/^Fuel beyond the plan/);
-    expect(await within(fuel).findByText("Planned 50 L · already approved 0 L · 10 L beyond the plan")).toBeInTheDocument();
+    expect(await within(fuel).findByText("Planned 50 L · already issued or approved 40 L · 50 L beyond the plan")).toBeInTheDocument();
     setOnline(false);
     for (const button of within(fuel).getAllByRole("button", { name: /Needs connection/ })) expect(button).toBeDisabled();
     setOnline(true);

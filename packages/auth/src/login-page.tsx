@@ -40,7 +40,6 @@ function safeNext(next: string | null): string {
 
 export interface LoginPageProps {
   workspace: WorkspaceId;
-  /** Show the demo sign-in hint (mock mode only). */
   demoHint?: boolean;
 }
 
@@ -81,7 +80,9 @@ export function LoginPage({ workspace, demoHint = false }: LoginPageProps) {
   });
 
   // One link for everyone: one sign-in page, and each person lands in their own app.
-  const appName = ONE_LINK ? "Mine360" : `Mine360 ${WORKSPACES[workspace].name}`;
+  const appName = ONE_LINK
+    ? "Mine360"
+    : `Mine360 ${WORKSPACES[workspace].name}`;
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-background">

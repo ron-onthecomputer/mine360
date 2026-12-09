@@ -61,7 +61,7 @@ describe("Fuel requests (SCP-10, ADD-58)", () => {
     renderApp("/fuel/requests");
     const user = await signIn("manager");
     const card = await screen.findByRole("listitem", { name: "Fuel request: FL 01, 60 L" });
-    expect(within(card).getByText("Beyond the day's fuel plan by 10 L.")).toBeInTheDocument();
+    expect(within(card).getByText("Beyond the day's fuel plan by 50 L.")).toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: "Approve" }));
     await user.click(within(card).getByRole("button", { name: "Approve request" }));
     await within(card).findByText("Approved — waiting for fuel");

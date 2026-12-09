@@ -494,12 +494,14 @@ export function createSeed(clock: Clock): MockDb {
     mv("fm_delivery", "delivery", 6000, harareTime(addDays(today, -3), "10:00"), null, null, "Delivery note DN-88213"),
     mv("fm_count_adj", "count_adjustment", -35, y("18:00"), null, null, "Dip count 7 965 L vs book 8 000 L"),
     mv("fm_ex01", "issue", 100, t("06:20"), "EX 01", ids.exampleDeployment, "Issue slip 1041"),
-    mv("fm_tt01", "issue", 60, t("06:25"), "TT 01", ids.exampleDeployment, "Issue slip 1042"),
-    mv("fm_tt02", "issue", 55, t("06:28"), "TT 02", ids.exampleDeployment, "Issue slip 1043"),
+    // ADD-58 (CQ-71): every issue stays within the machine's plan for the day (see dailyPlans).
+    mv("fm_tt01", "issue", 30, t("06:25"), "TT 01", ids.exampleDeployment, "Issue slip 1042"),
+    mv("fm_tt02", "issue", 30, t("06:28"), "TT 02", ids.exampleDeployment, "Issue slip 1043"),
     mv("fm_fl01_am", "issue", 40, t("06:30"), "FL 01", ids.exampleDeployment, "Issue slip 1044"),
-    mv("fm_ex02", "issue", 120, t("06:35"), "EX 02", ids.southDeployment, "Issue slip 1045"),
-    mv("fm_tt03", "issue", 70, t("06:38"), "TT 03", ids.southDeployment, "Issue slip 1046"),
-    mv("fm_fl01_pm", "issue", 55, t("14:20"), "FL 01", ids.releasedDeployment, "Issue slip 1047"),
+    mv("fm_ex02", "issue", 70, t("06:35"), "EX 02", ids.southDeployment, "Issue slip 1045"),
+    mv("fm_tt03", "issue", 30, t("06:38"), "TT 03", ids.southDeployment, "Issue slip 1046"),
+    // EX 02's low-fuel top-up, approved by the System within its plan (110 L).
+    mv("fm_ex02_topup", "issue", 40, t("10:40"), "EX 02", ids.southDeployment, "Issue slip 1047 (approved top-up)"),
   ];
   const issuedFromMain = fuelMovements
     .filter((m) => m.tank_id === ids.mainTank && m.kind === "issue")
@@ -890,15 +892,16 @@ export function createSeed(clock: Clock): MockDb {
       reason: "Top up before the afternoon load-and-haul to the wash plant", low_fuel: false, state: "requested",
       requested_by_name: "Farai Ncube", requested_by_id: ids.supervisor, requested_at: t("13:40"),
       decided_by_name: null, decided_at: null, decision_note: null, received: null,
-      // FL 01 has 50 L planned today: 60 L is 10 L beyond the plan, so it waits for the Boss.
-      plan_check: { date: today, planned_l: 50, committed_l: 0, remaining_l: 50, within: false, over_l: 10 },
+      // FL 01 has 50 L planned today and was issued 40 L: 60 L more is 50 L beyond, so it waits for
+      // the Boss, and FL 01 gets no more fuel until he approves (ADD-58).
+      plan_check: { date: today, planned_l: 50, committed_l: 40, remaining_l: 10, within: false, over_l: 50 },
     },
     {
       id: "frq_ex02_low", section_id: ids.sectionSouth, equipment: { id: ids.ex02, code: "EX 02" },
       deployment_id: ids.southDeployment, litres_requested: 40, reason: "Gauge near reserve after the long dig", low_fuel: true,
       state: "received", requested_by_name: "Blessing Zulu", requested_by_id: ids.supervisorSouth, requested_at: t("10:20"),
-      decided_by_name: "System", decided_at: t("10:20"), decision_note: "Within the day's fuel plan (EX 02: 110 L planned, 0 L already approved)",
-      plan_check: { date: today, planned_l: 110, committed_l: 0, remaining_l: 110, within: true, over_l: null },
+      decided_by_name: "System", decided_at: t("10:20"), decision_note: "Within the day's fuel plan (EX 02: 110 L planned, 70 L already issued or approved)",
+      plan_check: { date: today, planned_l: 110, committed_l: 70, remaining_l: 40, within: true, over_l: null },
       received: {
         litres: 40, received_at: t("10:55"), confirmed_by_name: "Blessing Zulu", lasts_until_at: t("12:55"),
         lasts_assumptions: ["40 L ÷ 20 L/h working (figures op_ex02_v1) = 2 h", "Estimate: check the gauge before relying on it"],

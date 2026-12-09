@@ -449,7 +449,7 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         requested_at: now,
         decided_by_name: check.within ? "System" : null,
         decided_at: check.within ? now : null,
-        decision_note: check.within ? `Within the day's fuel plan (${machine.code}: ${check.planned_l} L planned, ${check.committed_l} L already approved)` : null,
+        decision_note: check.within ? `Within the day's fuel plan (${machine.code}: ${check.planned_l} L planned, ${check.committed_l} L already issued or approved)` : null,
         received: null,
         plan_check: check,
       };

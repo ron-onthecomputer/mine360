@@ -97,28 +97,55 @@ describe("daily production and fuel plan (ADD-44, ADD-51, ADD-52)", () => {
 describe("fuel against the plan (ADD-58)", () => {
   it("approves a request within the machine's plan at once, as the System", async () => {
     const farai = await login("farai");
+    // GEN 01: 20 L planned today, nothing issued yet.
     const res = await call("POST", "/fuel-requests", {
       token: farai,
-      body: { section_id: SEED_IDS.sectionNorth, equipment_id: SEED_IDS.tt01, litres: 25, reason: "Afternoon hauls", low_fuel: false },
+      body: { section_id: SEED_IDS.sectionNorth, equipment_id: SEED_IDS.gen01, litres: 15, reason: "Lights at the plant", low_fuel: false },
     });
     expect(FuelRequest.parse(res.body)).toMatchObject({
-      state: "approved", decided_by_name: "System", plan_check: { planned_l: 30, committed_l: 0, remaining_l: 30, within: true, over_l: null },
+      state: "approved", decided_by_name: "System", plan_check: { planned_l: 20, committed_l: 0, remaining_l: 20, within: true, over_l: null },
     });
     const again = FuelRequest.parse(
-      (await call("POST", "/fuel-requests", { token: farai, body: { section_id: SEED_IDS.sectionNorth, equipment_id: SEED_IDS.tt01, litres: 10, reason: "More", low_fuel: false } })).body,
+      (await call("POST", "/fuel-requests", { token: farai, body: { section_id: SEED_IDS.sectionNorth, equipment_id: SEED_IDS.gen01, litres: 10, reason: "More", low_fuel: false } })).body,
     );
-    expect(again).toMatchObject({ state: "requested", plan_check: { committed_l: 25, remaining_l: 5, over_l: 5 } });
+    // The approved 15 L counts until it is received.
+    expect(again).toMatchObject({ state: "requested", plan_check: { committed_l: 15, remaining_l: 5, over_l: 5 } });
   });
 
-  it("records an issue beyond the plan and flags it for the Boss", async () => {
+  it("issues nothing beyond the plan until the Boss approves the extra (CQ-71)", async () => {
     const storekeeper = await login("storekeeper");
-    const res = await call("POST", "/fuel/movements", {
-      token: storekeeper,
-      body: { tank_id: "tank_main", kind: "issue", litres: 45, equipment_id: SEED_IDS.tt02, occurred_at: at("18:30") },
-    });
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
-    expect(FuelMovement.parse(res.body).beyond_plan).toBe(true);
-    expect(api.runtime.db().notifications[0]).toMatchObject({ kind: "fuel_beyond_plan", title: "Fuel beyond plan: TT 02" });
+    const boss = await login("boss");
+    const issue = (equipmentId: string, litres: number, occurredAt = at("18:30")) =>
+      call("POST", "/fuel/movements", { token: storekeeper, body: { tank_id: "tank_main", kind: "issue", litres, equipment_id: equipmentId, occurred_at: occurredAt } });
+    const issuedTo = (code: string) => api.runtime.db().fuelMovements.filter((m) => m.kind === "issue" && m.equipment_code === code).length;
+
+    // TT 02 already had its 30 L.
+    const tt02 = await issue(SEED_IDS.tt02, 10);
+    expect(tt02.status).toBe(422);
+    expect(problemOf(tt02)).toMatchObject({ code: "FUEL_BEYOND_PLAN", errors: [{ field: "litres", message: "Nothing left without the Boss's approval" }] });
+    expect(issuedTo("TT 02")).toBe(1);
+
+    // FL 01: 40 L of 50 issued; 60 L more waits for the Boss (frq_fl01_topup, 50 L beyond).
+    expect(problemOf(await issue(SEED_IDS.fl01, 60)).errors).toEqual([{ field: "litres", message: "At most 10 L without the Boss's approval" }]);
+    await call("POST", "/fuel-requests/frq_fl01_topup/approve", { token: boss, body: {} });
+    const approved = await issue(SEED_IDS.fl01, 60);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(201);
+    expect(FuelMovement.parse(approved.body).beyond_plan).toBe(true);
+    expect(problemOf(await issue(SEED_IDS.fl01, 1)).code).toBe("FUEL_BEYOND_PLAN");
+
+    // No fuel plan for the day: nothing flows.
+    const noPlan = await issue(SEED_IDS.ex01, 10, new Date("2026-11-25T08:00:00+02:00").toISOString());
+    expect(problemOf(noPlan)).toMatchObject({ code: "FUEL_BEYOND_PLAN", errors: [{ field: "litres", message: "No fuel plan for this day" }] });
+  });
+
+  it("records a top-up during a job only within the plan and the Boss's approvals (CQ-71)", async () => {
+    const farai = await login("farai");
+    // EX 02: 110 L allowed today, 40 L already topped up in the field.
+    const over = await call("POST", `/deployments/${SEED_IDS.southDeployment}/fuel-added`, { token: farai, body: { litres: 80, occurred_at: at("18:40"), note: "Top-up" } });
+    const within = await call("POST", `/deployments/${SEED_IDS.southDeployment}/fuel-added`, { token: farai, body: { litres: 20, occurred_at: at("18:40"), note: "Top-up" } });
+
+    expect(problemOf(over)).toMatchObject({ code: "FUEL_BEYOND_PLAN", errors: [{ field: "litres", message: "At most 70 L without the Boss's approval" }] });
+    expect(within.status, JSON.stringify(within.body)).toBe(200);
   });
 });
 

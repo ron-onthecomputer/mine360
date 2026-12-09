@@ -128,7 +128,7 @@ describe("Fuel", () => {
     renderApp("/fuel");
     await signIn("manager");
     const main = await screen.findByRole("region", { name: "Main diesel tank" });
-    expect(main).toHaveTextContent(/Book balance \(ledger\)\s*7.?465\sL/);
+    expect(main).toHaveTextContent(/Book balance \(ledger\)\s*7.?625\sL/);
     expect(main).toHaveTextContent(/Last count \(dip\):\s*7.?965\sL/);
     expect(within(screen.getByRole("region", { name: "Mobile bowser" })).getByText(/Never counted/)).toBeInTheDocument();
   });
@@ -143,14 +143,15 @@ describe("Fuel", () => {
     await user.click(within(form).getByRole("button", { name: "Save issue" }));
     expect(await within(form).findByText("Choose the machine that received the fuel")).toBeInTheDocument();
 
-    await user.selectOptions(within(form).getByLabelText("Machine receiving the fuel"), "EX 01");
+    // WP 01 has 60 L planned today and none issued yet (ADD-58: issues stay within the plan).
+    await user.selectOptions(within(form).getByLabelText("Machine receiving the fuel"), "WP 01");
     await user.click(within(form).getByRole("button", { name: "Save issue" }));
     await waitFor(() => expect(screen.queryByRole("form", { name: "Record a fuel issue" })).not.toBeInTheDocument());
     const ledger = screen.getByRole("table", { name: "Fuel movements ledger" });
     const row = rowOf(await within(ledger).findByText("Issue slip 1099"));
     expect(row).toHaveTextContent(/−50\sL/);
-    expect(within(row).getByText("EX 01")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("region", { name: "Main diesel tank" })).toHaveTextContent(/7.?415\sL/));
+    expect(within(row).getByText("WP 01")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Main diesel tank" })).toHaveTextContent(/7.?575\sL/));
   });
 
   it("maps a server refusal back onto the litres field", async () => {
@@ -182,8 +183,8 @@ describe("Fuel", () => {
     await user.click(within(form).getByRole("button", { name: "Save count" }));
     await waitFor(() => expect(screen.queryByRole("form", { name: "Record a dip count" })).not.toBeInTheDocument());
     const ledger = screen.getByRole("table", { name: "Fuel movements ledger" });
-    const row = rowOf(await within(ledger).findByText(/Count 7400 L vs book 7465 L/));
-    expect(row).toHaveTextContent(/−65\sL/);
+    const row = rowOf(await within(ledger).findByText(/Count 7400 L vs book 7625 L/));
+    expect(row).toHaveTextContent(/−225\sL/);
     expect(within(row).getByText("Count adjustment")).toBeInTheDocument();
   });
 

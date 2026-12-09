@@ -12,9 +12,10 @@ from httpx import AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import FixedClock
 from app.modules.notifications.models import Notification
 from app.modules.planning.models import OreGrading
-from tests.conftest import SignedIn, demo_sign_in, idem
+from tests.conftest import SignedIn, demo_sign_in, idem, late_clock
 from tests.test_deployments import release_body
 
 DAY = "2026-11-28"
@@ -131,9 +132,10 @@ async def test_a_site_manager_sets_a_day_and_a_week_is_the_sum(client: AsyncClie
 
 
 async def test_fuel_within_the_plan_is_approved_by_the_system(client: AsyncClient, riverbed: AsyncSession) -> None:
-    """ADD-58: TT 01 has 30 L planned today."""
+    """ADD-58: GEN 01 has 20 L planned today and nothing issued yet."""
     farai = await demo_sign_in(client, "farai")
-    request = {"section_id": "sec_north", "equipment_id": "eq_tt01", "litres": 25, "reason": "Hauls", "low_fuel": False}
+    request = {"section_id": "sec_north", "equipment_id": "eq_gen01", "litres": 15, "reason": "Lights",
+               "low_fuel": False}  # fmt: skip
 
     _, within = await call(client, farai, "POST", "/fuel-requests", request)
     _, beyond = await call(client, farai, "POST", "/fuel-requests", {**request, "litres": 10})
@@ -142,27 +144,60 @@ async def test_fuel_within_the_plan_is_approved_by_the_system(client: AsyncClien
     assert within["plan_check"]["within"] is True
     assert beyond["state"] == "requested"
     check = beyond["plan_check"]
-    assert (check["committed_l"], check["remaining_l"], check["over_l"]) == (25.0, 5.0, 5.0)
+    # The approved 15 L counts until it is received.
+    assert (check["committed_l"], check["remaining_l"], check["over_l"]) == (15.0, 5.0, 5.0)
     boss_alert = (
         await riverbed.execute(select(Notification).where(Notification.kind == "fuel_beyond_plan"))
     ).scalar_one()
     assert boss_alert.recipient_role == "boss"
 
 
-async def test_an_issue_beyond_the_plan_is_recorded_and_flagged(client: AsyncClient, riverbed: AsyncSession) -> None:
+async def test_nothing_is_issued_beyond_the_plan_until_the_boss_approves(
+    client: AsyncClient, riverbed: AsyncSession
+) -> None:
+    """ADD-58 (CQ-71): the store issues within the plan; beyond it only what the Boss approved; with no
+    plan for the day, nothing."""
     storekeeper = await demo_sign_in(client, "storekeeper")
-    body = {"tank_id": "tank_main", "kind": "issue", "litres": 45, "equipment_id": "eq_tt02",
-            "occurred_at": "2026-11-28T04:30:00Z"}  # fmt: skip
+    boss = await demo_sign_in(client, "boss", app="executive")
 
-    status, movement = await call(client, storekeeper, "POST", "/fuel/movements", body)
+    async def issue(equipment_id: str, litres: float, occurred_at: str = "2026-11-28T04:50:00Z") -> tuple[int, Any]:
+        body = {"tank_id": "tank_main", "kind": "issue", "litres": litres, "equipment_id": equipment_id,
+                "occurred_at": occurred_at}  # fmt: skip
+        return await call(client, storekeeper, "POST", "/fuel/movements", body)
 
-    assert status == 201, movement
-    assert movement["beyond_plan"] is True
-    flagged = (
-        await riverbed.execute(select(Notification).where(Notification.title == "Fuel beyond plan: TT 02"))
-    ).scalar_one()
-    # 55 L were already issued to TT 02 this morning (seed): 100 L against the 30 L plan.
-    assert flagged.body == "100 L issued against 30 L planned for the day."
+    tt02_status, tt02 = await issue("eq_tt02", 10)  # TT 02 already had its 30 L
+    _, fl01_before = await issue("eq_fl01", 60)  # 40 L of 50 issued; frq_fl01_topup waits for the Boss
+    await call(client, boss, "POST", "/fuel-requests/frq_fl01_topup/approve", {})
+    approved_status, approved = await issue("eq_fl01", 60)
+    _, fl01_after = await issue("eq_fl01", 1)
+    _, no_plan = await issue("eq_ex01", 10, "2026-11-27T06:00:00Z")
+
+    assert (tt02_status, tt02["code"]) == (422, "FUEL_BEYOND_PLAN")
+    assert tt02["errors"] == [{"field": "litres", "message": "Nothing left without the Boss's approval"}]
+    assert fl01_before["errors"] == [{"field": "litres", "message": "At most 10 L without the Boss's approval"}]
+    assert approved_status == 201, approved
+    assert approved["beyond_plan"] is True
+    assert fl01_after["code"] == "FUEL_BEYOND_PLAN"
+    assert (no_plan["code"], no_plan["errors"]) == (
+        "FUEL_BEYOND_PLAN", [{"field": "litres", "message": "No fuel plan for this day"}],
+    )  # fmt: skip
+
+
+async def test_a_top_up_during_a_job_stays_within_the_plan(
+    client: AsyncClient, riverbed: AsyncSession, clock: FixedClock
+) -> None:
+    """ADD-58 (CQ-71): EX 02 may have 110 L today; 40 L were already topped up in the field."""
+    late_clock(clock)
+    farai = await demo_sign_in(client, "farai")
+    body = {"occurred_at": "2026-11-28T16:40:00Z", "note": "Top-up"}
+
+    _, over = await call(client, farai, "POST", "/deployments/dep_ex02/fuel-added", {**body, "litres": 80})
+    within, _ = await call(client, farai, "POST", "/deployments/dep_ex02/fuel-added", {**body, "litres": 20})
+
+    assert (over["code"], over["errors"]) == (
+        "FUEL_BEYOND_PLAN", [{"field": "litres", "message": "At most 70 L without the Boss's approval"}],
+    )  # fmt: skip
+    assert within == 200
 
 
 async def test_the_task_plan_shows_to_the_operator_and_stays_inside_the_planned_hours(

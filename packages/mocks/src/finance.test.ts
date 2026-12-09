@@ -16,9 +16,10 @@ describe("fuel issue estimate (ADD-26, CQ-61)", () => {
     const token = await login("storekeeper");
     const res = await call("POST", "/fuel/movements", {
       token,
-      body: { tank_id: "tank_main", kind: "issue", litres: 100, equipment_id: SEED_IDS.ex01, deployment_id: SEED_IDS.exampleDeployment, occurred_at: at("06:50"), level_after_l: 240 },
+      // EX 01 had 100 L of its 110 L plan this morning: the last 10 L (ADD-58).
+      body: { tank_id: "tank_main", kind: "issue", litres: 10, equipment_id: SEED_IDS.ex01, deployment_id: SEED_IDS.exampleDeployment, occurred_at: at("06:50"), level_after_l: 240 },
     });
-    expect(res.status).toBe(201);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
     const e = FuelMovement.parse(res.body).issue_estimate;
     // EX 01: reserve 40 L; 4 km each way at 2 L/km; 1 h idle at 5 L/h; 20 L/h working.
     expect([e?.usable_l, e?.travel_l, e?.idle_l, e?.working_h, e?.expected_output_t]).toEqual([200, 16, 5, 9, 1288.8]);
@@ -31,7 +32,7 @@ describe("fuel per machine (ADD-27, CQ-60)", () => {
     const token = await login("farai");
     const rows = z.array(FuelMachineRow).parse((await call("GET", "/fuel/machines", { token })).body);
     expect(rows.map((r) => r.equipment_code)).toEqual(expect.arrayContaining(["EX 01", "FL 01", "TT 01", "TT 02", "EX 02"]));
-    expect(rows.find((r) => r.equipment_code === "TT 02")?.issued_l).toBe(55);
+    expect(rows.find((r) => r.equipment_code === "TT 02")?.issued_l).toBe(30);
     const south = z.array(FuelMachineRow).parse((await call("GET", `/fuel/machines?section_id=${SEED_IDS.sectionSouth}`, { token })).body);
     expect(south.map((r) => r.equipment_code)).not.toContain("EX 01");
   });

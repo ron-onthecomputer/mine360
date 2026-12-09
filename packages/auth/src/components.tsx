@@ -40,10 +40,6 @@ export interface RequirePermissionProps {
   children: ReactNode | ((allowed: boolean) => ReactNode);
 }
 
-/**
- * Hides (or, with a render function, disables) UI the user lacks permission for (INV-20). The
- * server stays the authority: callers still handle 403 FORBIDDEN / SECTION_FORBIDDEN.
- */
 export function RequirePermission({
   perm,
   sectionId,

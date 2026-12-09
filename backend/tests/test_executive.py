@@ -25,7 +25,7 @@ async def get(client: AsyncClient, who: SignedIn, url: str) -> tuple[int, Any]:
     return response.status_code, response.json()
 
 
-async def test_fuel_figures_stay_apart_and_fuel_beyond_the_plan_is_counted(
+async def test_fuel_figures_stay_apart_and_nothing_went_beyond_the_plan(
     client: AsyncClient, riverbed: AsyncSession
 ) -> None:
     """ADD-54, ADD-58, INV-18."""
@@ -35,8 +35,9 @@ async def test_fuel_figures_stay_apart_and_fuel_beyond_the_plan_is_counted(
 
     assert status == 200, day
     fuel = day["fuel"]
-    assert (fuel["planned_l"], fuel["issued_l"], fuel["beyond_plan_l"]) == (440.0, 500.0, 150.0)
-    assert (fuel["planned_t_per_l"], fuel["actual_t_per_l"], fuel["baseline_t_per_l"]) == (2.05, 1.32, 2.0)
+    # ADD-58 (CQ-71): every seeded issue is within the plan, so nothing is beyond it.
+    assert (fuel["planned_l"], fuel["issued_l"], fuel["beyond_plan_l"]) == (440.0, 340.0, 0.0)
+    assert (fuel["planned_t_per_l"], fuel["actual_t_per_l"], fuel["baseline_t_per_l"]) == (2.05, 1.94, 2.0)
 
 
 async def test_cash_within_the_budget_is_apart_from_cash_the_boss_approved(
@@ -107,7 +108,7 @@ async def test_the_period_report_carries_the_plan_and_the_budget(client: AsyncCl
 
     _, report = await get(client, boss, f"/reports/summary?{DAY}")
 
-    assert (report["fuel"]["planned_l"], report["fuel"]["beyond_plan_l"]) == (440.0, 150.0)
+    assert (report["fuel"]["planned_l"], report["fuel"]["beyond_plan_l"]) == (440.0, 0.0)
     assert (report["cash"]["within_plan"], report["cash"]["outside_plan"]) == (usd("200.00"), usd("25.00"))
 
 
