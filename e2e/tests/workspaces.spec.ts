@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The four apps on their dev ports (mock mode). */
+/** The apps on their dev ports (mock mode). */
 const APP = {
   employee: "http://localhost:5171",
   supervisor: "http://localhost:5172",
   management: "http://localhost:5173",
   admin: "http://localhost:5174",
+  executive: "http://localhost:5175",
 } as const;
 type AppId = keyof typeof APP;
 
@@ -18,7 +19,8 @@ async function signIn(page: Page, app: AppId, alias: string) {
 
 /** [demo user, the app they belong to, the first page they land on]. */
 const ROLES: [string, AppId, string][] = [
-  ["boss", "management", "Overview"],
+  // ADD-59: the Boss works in the Executive portal.
+  ["boss", "executive", "Summary"],
   // ADD-37: Site managers, the Fuel Controller and the cashier all work in Management.
   ["manager", "management", "Overview"],
   ["farai", "management", "Overview"],

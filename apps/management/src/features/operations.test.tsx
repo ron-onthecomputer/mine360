@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { server } from "../test/setup";
-import { MOCK_API, renderApp, setOnline, signIn } from "../test/utils";
+import { MOCK_API, renderApp, revoke, setOnline, signIn } from "../test/utils";
 
 const rowOf = (el: HTMLElement) => el.closest("tr") as HTMLElement;
 
@@ -103,9 +103,10 @@ describe("Cameras", () => {
     setOnline(true);
   });
 
-  it("lets a boss see the queue but not decide (INV-20) and marks calibration as Roadmap", async () => {
+  it("lets a role without camera.review see the queue but not decide (INV-20) and marks calibration as Roadmap", async () => {
+    revoke("site_manager", "camera.review");
     renderApp("/cameras");
-    await signIn("boss");
+    await signIn("manager");
     const item = await screen.findByRole("form", { name: /^Review: Departure at/ });
     expect(within(item).queryByRole("button", { name: "Accept" })).not.toBeInTheDocument();
     expect(within(item).getByText("Waiting for a Site manager to review.")).toBeInTheDocument();
@@ -186,9 +187,10 @@ describe("Fuel", () => {
     expect(within(row).getByText("Count adjustment")).toBeInTheDocument();
   });
 
-  it("hides fuel recording from a boss (INV-20)", async () => {
+  it("hides fuel recording from a role without fuel.issue and fuel.count (INV-20)", async () => {
+    revoke("site_manager", "fuel.issue", "fuel.count");
     renderApp("/fuel/ledger");
-    await signIn("boss");
+    await signIn("manager");
     await screen.findByRole("region", { name: "Main diesel tank" });
     expect(screen.queryByRole("button", { name: "Record issue" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Record count" })).not.toBeInTheDocument();
@@ -260,9 +262,10 @@ describe("Production", () => {
     expect(within(row).getByText("Tatenda Moyo")).toBeInTheDocument();
   });
 
-  it("hides the add form from a boss (INV-20)", async () => {
+  it("hides the add form from a role without production.record (INV-20)", async () => {
+    revoke("site_manager", "production.record");
     renderApp("/production/funnel");
-    await signIn("boss");
+    await signIn("manager");
     await screen.findByRole("table", { name: "Material records" });
     expect(screen.queryByRole("button", { name: "Add record" })).not.toBeInTheDocument();
   });

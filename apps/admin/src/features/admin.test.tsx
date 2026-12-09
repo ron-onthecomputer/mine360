@@ -164,9 +164,11 @@ describe("Tenants, audit and flags", () => {
     const table = await screen.findByRole("table", { name: "Audit log" });
     await within(table).findAllByRole("row");
     await user.type(screen.getByLabelText("Search the audit log"), "cash.approved");
-    const row = rowOf((await within(table).findAllByText("cash.approved"))[0] as HTMLElement);
-    expect(row).toHaveTextContent("Tatenda Moyo");
-    expect(row).toHaveTextContent("Site manager");
+    // ADD-39: cash outside the budget is approved by the Boss (within it, by the System).
+    const row = rowOf(await within(table).findByText("cr_north_busfare"));
+    expect(row).toHaveTextContent("cash.approved");
+    expect(row).toHaveTextContent("Simba Mutasa");
+    expect(row).toHaveTextContent("Owner");
   });
 
   it("shows feature flags read-only, with Roadmap on unbuilt features", async () => {

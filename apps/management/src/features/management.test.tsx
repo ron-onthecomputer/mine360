@@ -114,7 +114,7 @@ describe("Equipment register", () => {
 
   it("hides 'New version' from a role that cannot change figures (INV-20)", async () => {
     renderApp("/equipment/register?machine=eq_ex01");
-    await signIn("boss");
+    await signIn("storekeeper");
     await screen.findByRole("list", { name: "Versions, newest first" });
     expect(screen.queryByRole("button", { name: "New version" })).not.toBeInTheDocument();
   });
@@ -205,7 +205,7 @@ describe("Reports", () => {
       ),
     );
     renderApp("/equipment/reports");
-    const user = await signIn("boss");
+    const user = await signIn("manager");
     await user.click(await screen.findByRole("button", { name: "Download CSV" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Exports are switched off for your role.");
   });

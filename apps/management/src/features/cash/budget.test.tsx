@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw/http";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockApi, server } from "../../test/setup";
-import { MOCK_API, renderApp, setOnline, signIn } from "../../test/utils";
+import { grant, MOCK_API, renderApp, setOnline, signIn } from "../../test/utils";
 
 /** Phase 3 of addons-4.md: Cash › Weekly budget (ADD-38) and cash against it (ADD-39). */
 const plan = () => mockApi.runtime.db().budgetPlans.find((p) => p.id === "bp_week");
@@ -18,7 +18,7 @@ afterEach(() => {
 describe("Weekly budget (ADD-38)", () => {
   it("shows each line's budget, status, spent and remaining from the server, with words and icons", async () => {
     renderApp("/cash/budget");
-    await signIn("boss");
+    await signIn("manager");
     const card = await weekCard();
     expect(within(card).getByText("Running now")).toBeInTheDocument();
     const parts = rowOf(card, "Parts");
@@ -31,9 +31,12 @@ describe("Weekly budget (ADD-38)", () => {
     expect(rowOf(card, "Transport")).toHaveTextContent('"Use the site truck for collections"');
   });
 
-  it("lets the Boss approve a line, and asks for a reason to reject one", async () => {
+  // ADD-59: the Boss decides in the Executive portal; a site may also let a Site manager decide
+  // (Farai: Tatenda proposed the lines, and nobody decides their own, INV-21).
+  it("lets whoever may approve the budget approve a line, and asks for a reason to reject one", async () => {
+    grant("site_manager", "budget.approve");
     renderApp("/cash/budget");
-    const user = await signIn("boss");
+    const user = await signIn("farai");
     const ppe = rowOf(await weekCard(), "PPE");
     await user.click(within(ppe).getByRole("button", { name: "Reject PPE" }));
     await user.click(within(ppe).getByRole("button", { name: "Reject PPE" }));
@@ -42,7 +45,7 @@ describe("Weekly budget (ADD-38)", () => {
 
     await user.click(within(ppe).getByRole("button", { name: "Cancel" }));
     await user.click(within(ppe).getByRole("button", { name: "Approve PPE" }));
-    await waitFor(() => expect(line("bl_ppe")).toMatchObject({ state: "approved", decided_by_name: "Simba Mutasa" }));
+    await waitFor(() => expect(line("bl_ppe")).toMatchObject({ state: "approved", decided_by_name: "Farai Ncube" }));
     expect(await within(rowOf(await weekCard(), "PPE")).findByText("Approved")).toBeInTheDocument();
   });
 
@@ -92,8 +95,9 @@ describe("Weekly budget (ADD-38)", () => {
   });
 
   it("needs a connection to decide a line (INV-23)", async () => {
+    grant("site_manager", "budget.approve");
     renderApp("/cash/budget");
-    await signIn("boss");
+    await signIn("farai");
     const ppe = rowOf(await weekCard(), "PPE");
     setOnline(false);
     const buttons = await within(ppe).findAllByRole("button", { name: "Needs connection" });
@@ -109,9 +113,10 @@ describe("Weekly budget (ADD-38)", () => {
 });
 
 describe("cash against the budget (ADD-39)", () => {
-  it("shows the Boss the budget, spent, remaining and overrun of a request over budget", async () => {
+  it("shows the budget, spent, remaining and overrun of a request over budget to whoever may approve it", async () => {
+    grant("site_manager", "cash.approve");
     renderApp("/cash?request=cr_north_diesel");
-    await signIn("boss");
+    await signIn("farai");
     const card = await screen.findByRole("listitem", { name: /Cash request: Diesel/ });
     expect(within(card).getByText("Fuel")).toBeInTheDocument();
     const budget = within(card).getByLabelText("Fuel budget when requested");

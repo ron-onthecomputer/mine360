@@ -79,15 +79,12 @@ describe("management app", () => {
     expect(document.documentElement).toHaveClass("dark");
   });
 
-  it("shows Equipment once, Cameras separately, and hides Settings from the owner", async () => {
+  it("sends the Boss to the Executive portal (ADD-59)", async () => {
     renderApp();
     await signIn("boss");
-    const nav = await screen.findByRole("navigation", { name: "Main" });
-    const labels = within(nav).getAllByRole("link").map((link) => link.textContent);
-    expect(labels[0]).toBe("Overview");
-    expect(labels.filter((label) => label === "Equipment")).toHaveLength(1);
-    expect(labels).toContain("Cameras");
-    expect(labels).not.toContain("Settings");
+    expect(await screen.findByRole("heading", { level: 1, name: "This is the Management app" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Mine360 Executive" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
   });
 
   it("opens Equipment on the Register tab, with the other tabs beside it", async () => {

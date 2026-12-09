@@ -2,7 +2,7 @@
 // Initial-JS report for built apps: the JavaScript a first page load downloads (the entry
 // script, its static imports and modulepreloads), gzipped. Lazy route chunks are listed apart.
 //
-//   node scripts/bundle-size.mjs employee:250 supervisor management admin
+//   node scripts/bundle-size.mjs employee:250 supervisor management admin executive
 //
 // "<app>:<kB>" sets a gzipped budget; the script exits 1 when an app is over it (claude.md §4:
 // employee < 250 KB). Build the apps first (pnpm build).
@@ -56,7 +56,7 @@ function report(app, budgetKb) {
 }
 
 const args = process.argv.slice(2);
-const ok = (args.length ? args : ["employee:250", "supervisor", "management", "admin"])
+const ok = (args.length ? args : ["employee:250", "supervisor", "management", "admin", "executive"])
   .map((arg) => {
     const [app, budget] = arg.split(":");
     return report(app, budget ? Number(budget) : undefined);

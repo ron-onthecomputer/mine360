@@ -5,12 +5,14 @@ export interface AppMetadata {
   density: "touch" | "compact";
 }
 
-/** The four apps on their dev ports; also used by playwright.capture.config.ts. */
+/** The apps on their dev ports; also used by playwright.capture.config.ts. */
 export const apps = [
   { name: "employee", port: 5171, appName: "Mine360 Employee", density: "touch", device: devices["Pixel 7"] },
   { name: "supervisor", port: 5172, appName: "Mine360 Supervisor", density: "touch", device: devices["Pixel 7"] },
   { name: "management", port: 5173, appName: "Mine360 Management", density: "compact", device: devices["Desktop Chrome"] },
   { name: "admin", port: 5174, appName: "Mine360 Admin", density: "compact", device: devices["Desktop Chrome"] },
+  // ADD-59: the Boss's portal.
+  { name: "executive", port: 5175, appName: "Mine360 Executive", density: "compact", device: devices["Desktop Chrome"] },
 ] as const;
 
 /** Specs that drive several apps; each runs once, not once per app. */

@@ -1,5 +1,5 @@
 // One link for everyone: builds the four apps into dist-portal/<app>/ so a single site serves
-//   /employee/  /supervisor/  /management/  /admin/
+//   /employee/  /supervisor/  /management/  /executive/  /admin/
 // The apps share one session ("portal" client), so after signing in each person is sent to their
 // own app. The site root redirects to the sign-in page (vercel.json at the repo root).
 //
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist-portal");
-const APPS = ["employee", "supervisor", "management", "admin"];
+const APPS = ["employee", "supervisor", "management", "executive", "admin"];
 
 for (const name of ["VITE_API_URL", "VITE_WS_URL"]) {
   if (!process.env[name]) {
@@ -52,4 +52,4 @@ writeFileSync(
     '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml">' +
     '<link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png"><a href="/employee/">Mine360</a>\n',
 );
-console.log("\n✔ dist-portal is ready: /employee/ /supervisor/ /management/ /admin/");
+console.log("\n✔ dist-portal is ready: /employee/ /supervisor/ /management/ /executive/ /admin/");

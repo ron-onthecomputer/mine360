@@ -105,6 +105,7 @@ The apps run against a built-in mock API with demo data:
 | Supervisor | http://localhost:5172 |
 | Management | http://localhost:5173 |
 | Admin | http://localhost:5174 |
+| Executive | http://localhost:5175 |
 
 ### Option B: with the real backend
 

@@ -1,11 +1,12 @@
 import { devices, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
-/** The four apps on their dev ports (mock mode). */
+/** The apps on their dev ports (mock mode). */
 export const APP = {
   employee: "http://localhost:5171",
   supervisor: "http://localhost:5172",
   management: "http://localhost:5173",
   admin: "http://localhost:5174",
+  executive: "http://localhost:5175",
 } as const;
 export type AppId = keyof typeof APP;
 

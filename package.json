@@ -14,7 +14,7 @@
     "typecheck": "turbo run typecheck",
     "e2e": "pnpm --filter @mine360/e2e e2e",
     "e2e:install": "pnpm --filter @mine360/e2e e2e:install",
-    "size": "node scripts/bundle-size.mjs employee:250 supervisor management admin",
+    "size": "node scripts/bundle-size.mjs employee:250 supervisor management admin executive",
     "contract:check": "jiti packages/contract-check/src/cli.ts",
     "contrast": "node scripts/check-contrast.mjs",
     "build:portal": "node scripts/build-portal.mjs"

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw/http";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockApi, server } from "../../test/setup";
-import { MOCK_API, renderApp, setOnline, signIn } from "../../test/utils";
+import { MOCK_API, renderApp, revoke, setOnline, signIn } from "../../test/utils";
 
 const ATTENDANCE_PUT = `${MOCK_API}/shifts/:shiftId/attendance/:employeeId`;
 const CLOCK_POST = `${MOCK_API}/clock-events`;
@@ -182,8 +182,9 @@ describe("Attendance table (ADD-41)", () => {
     for (const b of buttons) expect(b).toBeDisabled();
   });
 
-  it("shows a Boss the table without clock or mark actions (INV-20)", async () => {
-    await openAttendance("boss");
+  it("shows a role without attendance.mark the table without clock or mark actions (INV-20)", async () => {
+    revoke("site_manager", "attendance.mark");
+    await openAttendance("manager");
     expect(await rowOf("Rumbidzai Nyathi")).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Clock in |Mark all present)/ })).not.toBeInTheDocument();

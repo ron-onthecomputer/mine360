@@ -14,7 +14,7 @@ describe("management Live Map", () => {
       </Providers>,
     );
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Phone or email", {}, { timeout: 10_000 }), "boss");
+    await user.type(await screen.findByLabelText("Phone or email", {}, { timeout: 10_000 }), "manager");
     await user.type(screen.getByLabelText("Password"), "demo");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 

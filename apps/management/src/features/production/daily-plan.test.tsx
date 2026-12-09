@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockApi } from "../../test/setup";
-import { renderApp, setOnline, signIn } from "../../test/utils";
+import { renderApp, revoke, setOnline, signIn } from "../../test/utils";
 
 /** Phase 4 of addons-4.md: Production plan › Daily plan (ADD-43, ADD-44, ADD-51, ADD-52). */
 const section = async (name: string) => (await screen.findByRole("heading", { level: 2, name })).closest("section") as HTMLElement;
@@ -11,8 +11,9 @@ afterEach(() => setOnline(true));
 
 describe("Daily plan", () => {
   it("shows the gradings, the day's fuel and tonnes with the server's totals, and the week as the sum of its days", async () => {
+    revoke("site_manager", "shift.plan");
     renderApp("/production");
-    await signIn("boss");
+    await signIn("manager");
     expect(await screen.findByRole("link", { name: "Funnel" })).toBeInTheDocument();
     const grading = await section("Ore grading");
     const north = within(grading).getByRole("cell", { name: "North pit (block B)" }).closest("tr") as HTMLElement;
@@ -34,7 +35,7 @@ describe("Daily plan", () => {
 
     const week = await section("This week");
     expect(within(week).getByText("Week").closest("tr")).toHaveTextContent("440");
-    // A Boss watches: no planning buttons (INV-20).
+    // A role without shift.plan watches: no planning buttons (INV-20).
     expect(screen.queryByRole("button", { name: /Enter a grading|Change the plan/ })).not.toBeInTheDocument();
   });
 

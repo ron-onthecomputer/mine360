@@ -1,15 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockApi } from "../../test/setup";
-import { renderApp, setOnline, signIn } from "../../test/utils";
+import { renderApp, revoke, setOnline, signIn } from "../../test/utils";
 
 /** Phase 5 of addons-4.md: Stockpile, Wash plant, actual t/L and the tippers' designed load. */
 afterEach(() => setOnline(true));
 
 describe("Stockpile (ADD-46, ADD-49, ADD-50)", () => {
   it("shows each pile's trips, the trip-count estimate beside the survey, and how tonnes per trip was worked out", async () => {
+    revoke("site_manager", "shift.plan");
     renderApp("/production/stockpile");
-    await signIn("boss");
+    await signIn("manager");
     const table = await screen.findByRole("table", { name: /Stockpiles on/ });
     const hg1 = within(table).getByRole("cell", { name: /HG-1 North high grade/ }).closest("tr") as HTMLElement;
     expect(hg1).toHaveTextContent("High grade");
@@ -18,7 +19,7 @@ describe("Stockpile (ADD-46, ADD-49, ADD-50)", () => {
     expect(screen.getByRole("heading", { name: /Tonnes per trip: 18\.3/ })).toBeInTheDocument();
     expect(screen.getByText(/Tippers released this day: TT 01 20 t, TT 02 20 t, TT 03 15 t/)).toBeInTheDocument();
     expect(await screen.findByText("Gate log (38 taps)")).toBeInTheDocument();
-    // A Boss watches: no pile actions (INV-20).
+    // A role without shift.plan watches: no pile actions (INV-20).
     expect(screen.queryByRole("button", { name: "Open a pile" })).not.toBeInTheDocument();
   });
 
@@ -60,7 +61,7 @@ describe("Wash plant (ADD-47)", () => {
 describe("actual tonnes per litre (ADD-53)", () => {
   it("shows the day's stockpile estimate, fuel issued and actual t/L beside the plan", async () => {
     renderApp("/production");
-    await signIn("boss");
+    await signIn("manager");
     const actual = await screen.findByLabelText("Actual tonnes per litre");
     expect(actual).toHaveTextContent("Stockpiled");
     expect(actual).toHaveTextContent("Fuel issued");

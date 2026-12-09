@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockApi } from "../test/setup";
-import { renderApp, signIn } from "../test/utils";
+import { grant, renderApp, signIn } from "../test/utils";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -55,20 +55,23 @@ describe("Overview command dashboard (docs/role-scope.md §1.1)", () => {
 });
 
 describe("Fuel requests (SCP-10, ADD-58)", () => {
-  it("lets the Boss approve a request beyond the day's fuel plan, showing by how much", async () => {
+  // ADD-59: the Boss decides in the Executive portal; here a site gives a Site manager the decision.
+  it("lets whoever may decide approve a request beyond the day's fuel plan, showing by how much", async () => {
+    grant("site_manager", "fuel.request.decide");
     renderApp("/fuel/requests");
-    const user = await signIn("boss");
+    const user = await signIn("manager");
     const card = await screen.findByRole("listitem", { name: "Fuel request: FL 01, 60 L" });
     expect(within(card).getByText("Beyond the day's fuel plan by 10 L.")).toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: "Approve" }));
     await user.click(within(card).getByRole("button", { name: "Approve request" }));
     await within(card).findByText("Approved — waiting for fuel");
-    expect(mockApi.runtime.db().fuelRequests.find((f) => f.id === "frq_fl01_topup")).toMatchObject({ state: "approved", decided_by_name: "Simba Mutasa" });
+    expect(mockApi.runtime.db().fuelRequests.find((f) => f.id === "frq_fl01_topup")).toMatchObject({ state: "approved", decided_by_name: "Tatenda Moyo" });
   });
 
   it("needs a reason to reject", async () => {
+    grant("site_manager", "fuel.request.decide");
     renderApp("/fuel/requests");
-    const user = await signIn("boss");
+    const user = await signIn("manager");
     const card = await screen.findByRole("listitem", { name: "Fuel request: FL 01, 60 L" });
     await user.click(within(card).getByRole("button", { name: "Reject" }));
     await user.click(within(card).getByRole("button", { name: "Reject request" }));
@@ -96,9 +99,10 @@ describe("Cash (INV-17)", () => {
     expect(within(card).getByText("$60.00")).toBeInTheDocument();
   });
 
-  it("lets the Boss approve a request with no budget line, through the server (ADD-39)", async () => {
+  it("lets whoever may approve cash approve a request with no budget line, through the server (ADD-39)", async () => {
+    grant("site_manager", "cash.approve");
     renderApp("/cash?state=requested");
-    const user = await signIn("boss");
+    const user = await signIn("manager");
     const card = await screen.findByRole("listitem", { name: /Cash request: Drinking water/ });
     await user.click(within(card).getByRole("button", { name: "Approve" }));
     await user.click(within(card).getByRole("button", { name: "Approve" }));

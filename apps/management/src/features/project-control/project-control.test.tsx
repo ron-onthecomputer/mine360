@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { mockApi } from "../../test/setup";
-import { renderApp, signIn } from "../../test/utils";
+import { renderApp, revoke, signIn } from "../../test/utils";
 
 describe("Project control", () => {
   it("lets the PM set the shift and section targets; supervisors plan (ADD-15, ADD-17)", async () => {
@@ -26,9 +26,10 @@ describe("Project control", () => {
     expect(shift()?.targets_set_by_name).toBe("Tatenda Moyo");
   });
 
-  it("shows the shift list without target buttons to a boss (INV-20)", async () => {
+  it("shows the shift list without target buttons to a role without shift.target (INV-20)", async () => {
+    revoke("site_manager", "shift.target");
     renderApp("/project-control");
-    await signIn("boss");
+    await signIn("manager");
     await screen.findByRole("table", { name: "Planned shifts" });
     expect(screen.queryByRole("button", { name: "Set targets" })).not.toBeInTheDocument();
   });
