@@ -36,7 +36,7 @@ describe("management app", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const names = within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent);
     expect(names).toEqual([
-      "Overview", "Shift", "Deployments", "Live Map", "Equipment", "Cameras", "Project control", "Production plan", "Cash", "Fuel", "People", "Reports",
+      "Overview", "Attention Centre", "Shift", "Deployments", "Live Map", "Equipment", "Cameras", "Project control", "Production plan", "Cash", "Fuel", "People", "Reports",
       "Site chat", "Settings",
     ]);
   });

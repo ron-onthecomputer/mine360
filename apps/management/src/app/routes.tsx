@@ -60,6 +60,7 @@ export const routes: RouteObject[] = [
         element: <AppLayout />,
         children: [
       guard("/", "overview.view", "Overview", [{ index: true, lazy: () => import("../routes/overview") }], LANDING),
+      guard("/attention", "overview.view", "Attention Centre", [{ index: true, lazy: () => import("../routes/attention") }]),
       guard("/shift", SHIFT_PERMISSIONS, "Shift", [
         {
           lazy: () => import("../routes/shift/layout"),

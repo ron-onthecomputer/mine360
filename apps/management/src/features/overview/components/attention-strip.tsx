@@ -1,30 +1,11 @@
-import { problemMessage, useAckNotificationMutation, useIdempotentSubmit } from "@mine360/api-client";
 import { RequirePermission } from "@mine360/auth";
 import { formatHarare } from "@mine360/domain";
 import type { AttentionItem } from "@mine360/schemas";
-import { AttentionRow, EmptyState, NeedsConnectionButton, SectionCard, toast } from "@mine360/ui";
+import { AttentionRow, EmptyState, EvidenceLink, SectionCard } from "@mine360/ui";
 import { ArrowRightIcon, ShieldCheckIcon, SirenIcon } from "lucide-react";
 import { Link } from "react-router";
 import { managementLink } from "../../shared/lib/links";
-
-function AckButton({ notificationId, title }: { notificationId: string; title: string }) {
-  const mutation = useAckNotificationMutation();
-  const submit = useIdempotentSubmit();
-  const ack = async () => {
-    try {
-      // INV-09: the same key is reused if the user retries this acknowledgement.
-      await submit.run({ notificationId }, (idempotencyKey) => mutation.mutateAsync({ notificationId, idempotencyKey }));
-      toast.success(`Acknowledged: ${title}`);
-    } catch (error) {
-      toast.error(problemMessage(error).detail || "Not saved. Try again.");
-    }
-  };
-  return (
-    <NeedsConnectionButton size="sm" variant="outline" onClick={() => void ack()} disabled={mutation.isPending} aria-label={`Acknowledge: ${title}`}>
-      {submit.state === "failed" ? "Not saved — Retry" : "Acknowledge"}
-    </NeedsConnectionButton>
-  );
-}
+import { AckButton } from "../../attention/components/ack-button";
 
 /**
  * "Needs attention" (SCP-01): the most serious problems first, red for critical and amber for
@@ -36,7 +17,12 @@ export function AttentionStrip({ items }: { items: readonly AttentionItem[] }) {
     <SectionCard
       title="Needs attention"
       icon={SirenIcon}
-      action={<p className="text-sm text-muted-foreground">{items.length === 0 ? "Nothing open" : `${critical} critical · ${items.length - critical} warnings`}</p>}
+      action={
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-muted-foreground">{items.length === 0 ? "Nothing open" : `${critical} critical · ${items.length - critical} warnings`}</p>
+          <EvidenceLink to="/attention">Open the Attention Centre</EvidenceLink>
+        </div>
+      }
     >
       {items.length === 0 ? (
         <EmptyState icon={ShieldCheckIcon} title="No open problems" description="Critical problems and warnings will appear here first." />

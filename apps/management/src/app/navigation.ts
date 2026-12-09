@@ -12,6 +12,7 @@ import {
   MapIcon,
   MessagesSquareIcon,
   SendIcon,
+  SirenIcon,
   SettingsIcon,
   TruckIcon,
   UsersIcon,
@@ -61,11 +62,12 @@ export const PRODUCTION_TABS: ShiftTab[] = [
 export const SHIFT_PERMISSIONS: readonly Permission[] = [...new Set(SHIFT_TABS.flatMap((t) => (typeof t.permission === "string" ? [t.permission] : t.permission)))];
 
 /**
- * Navigation in the order of claude.md §6, with ADD-37's Shift and Deployments after the Overview:
- * Site managers run the shift from here.
+ * Navigation in the order of claude.md §6, with the Attention Centre (every open problem in one
+ * table) and ADD-37's Shift and Deployments after the Overview: Site managers run the shift from here.
  */
 export const NAV: AppNavItem[] = [
   { to: "/", label: "Overview", icon: LayoutDashboardIcon, permission: "overview.view", end: true },
+  { to: "/attention", label: "Attention Centre", icon: SirenIcon, permission: "overview.view" },
   { to: "/shift", label: "Shift", icon: CalendarDaysIcon, permission: SHIFT_PERMISSIONS },
   { to: "/deployments", label: "Deployments", icon: SendIcon, permission: "deployment.view" },
   { to: "/map", label: "Live Map", icon: MapIcon, permission: "map.view" },
