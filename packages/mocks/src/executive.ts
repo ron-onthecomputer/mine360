@@ -7,6 +7,8 @@ import {
   type CashRequest,
   type EstimateValue,
   type ExecutiveSummary,
+  type ExecutiveTrend,
+  type TrendDay,
   type MachineDay,
   type MachineDayRow,
   type MachinePerson,
@@ -295,4 +297,26 @@ export function machineDay(db: MockDb, date: string, now: Date): MachineDay {
       };
     });
   return { date, rows };
+}
+
+/** ADD-54: each day of [from, to): planned and issued fuel, and the measured output stages. */
+export function executiveTrend(db: MockDb, from: string, to: string): ExecutiveTrend {
+  const days: TrendDay[] = [];
+  for (let date = from; date < to; date = addDays(date, 1)) {
+    const plan = db.dailyPlans.find((p) => p.date === date);
+    const records = db.materialRecords.filter((m) => harareDate(new Date(m.occurred_at)) === date);
+    const stage = (name: MaterialRecord["stage"], unit: MaterialRecord["unit"]) => {
+      const matching = records.filter((m) => m.stage === name && m.unit === unit);
+      return matching.length > 0 ? round(matching.reduce((s, m) => s + m.quantity, 0)) : null;
+    };
+    days.push({
+      date,
+      fuel_planned_l: plan ? round(plan.fuel_lines.reduce((s, l) => s + l.fuel_l, 0), 1) : null,
+      fuel_issued_l: issuedFuelLitres(db, date, addDays(date, 1)),
+      stockpiled_t: stage("stockpiled", "t"),
+      processed_t: stage("processed", "t"),
+      gold_g: stage("gold_recovered", "g"),
+    });
+  }
+  return { from, to, days };
 }

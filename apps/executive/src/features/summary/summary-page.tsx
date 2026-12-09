@@ -1,5 +1,6 @@
 import { problemMessage, useExecutiveSummary } from "@mine360/api-client";
 import { RequirePermission } from "@mine360/auth";
+import { keepPreviousData } from "@tanstack/react-query";
 import { BUDGET_CATEGORY_LABELS, formatMoney, formatQty, harareLocalToIso, harareToday, STAGE_LABELS } from "@mine360/domain";
 import { isPositiveMoney, type EstimateValue, type ExecutiveSummary, type StageTotal } from "@mine360/schemas";
 import {
@@ -21,8 +22,9 @@ import {
   useCsvExport,
   type CsvColumn,
 } from "@mine360/ui";
-import { BanknoteIcon, DownloadIcon, FactoryIcon, FuelIcon, TriangleAlertIcon, TruckIcon, UsersIcon } from "lucide-react";
+import { BanknoteIcon, DownloadIcon, FactoryIcon, FuelIcon, TriangleAlertIcon } from "lucide-react";
 import { PeriodSwitch } from "../shared/period-switch";
+import { AtAGlance } from "./at-a-glance";
 import { addDays, usePeriod, type ExecutivePeriod } from "../shared/period";
 
 const litres = (n: number) => formatQty(n, "L") ?? "—";
@@ -119,7 +121,8 @@ function Attention({ s, period }: { s: ExecutiveSummary; period: ExecutivePeriod
 /** ADD-54: the period at a glance. Planned, estimated and measured apart (INV-11); every card opens its evidence (SCP-02). */
 export function SummaryPage() {
   const [period, setPeriod] = usePeriod("day");
-  const summary = useExecutiveSummary({ from: period.from, to: period.to });
+  // A refetch keeps the last render (dimmed) instead of a skeleton: no layout jump on a period change.
+  const summary = useExecutiveSummary({ from: period.from, to: period.to }, { placeholderData: keepPreviousData });
   const exportCsv = useCsvExport();
   const s = summary.data;
 
@@ -151,13 +154,16 @@ export function SummaryPage() {
         }
       />
       <PeriodSwitch period={period} onChange={setPeriod} />
+      {summary.isError ? <ErrorState message={problemMessage(summary.error).detail} onRetry={() => void summary.refetch()} /> : null}
+      {s ? <Attention s={s} period={period} /> : null}
+      {summary.isError ? null : (
+        <AtAGlance summary={s} loading={summary.isPending} refreshing={summary.isPlaceholderData} period={period} machinesDate={machinesDay(period)} periodQuery={query(period)} />
+      )}
       {summary.isPending ? (
         <Skeleton className="h-96 w-full" aria-label="Loading the summary" />
-      ) : summary.isError ? (
-        <ErrorState message={problemMessage(summary.error).detail} onRetry={() => void summary.refetch()} />
       ) : s ? (
         <>
-          <Attention s={s} period={period} />
+          <h2 className="text-lg font-medium">In detail</h2>
           <div className="grid gap-4 lg:grid-cols-2">
             <SectionCard title="Fuel" icon={FuelIcon} to={`/plan?date=${period.from}`} linkLabel="Fuel: open the plan and forecast" description="Planned, issued, recorded in the field and estimated, each apart.">
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -251,36 +257,6 @@ export function SummaryPage() {
               </Table>
             </div>
           </SectionCard>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <SectionCard title="Problems by section" icon={TriangleAlertIcon} to="/problems" linkLabel="Problems by section: open the problem reports">
-              {s.problems.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No problem reported in the period.</p>
-              ) : (
-                <ul className="flex flex-col gap-2 text-sm">
-                  {s.problems.map((p) => (
-                    <li key={p.section?.id ?? "site"} className="flex flex-wrap justify-between gap-2">
-                      <span className="font-medium">{p.section?.name ?? "Site-wide"}</span>
-                      <span>
-                        {p.open} open{p.critical_open > 0 ? ` (${p.critical_open} critical)` : ""} · {p.resolved} resolved
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </SectionCard>
-            <SectionCard title="Attendance" icon={UsersIcon} description="Marks on the period's shifts.">
-              <dl className="grid grid-cols-4 gap-3">
-                <CountStat label="Present" value={s.attendance.present} />
-                <CountStat label="Late" value={s.attendance.late} />
-                <CountStat label="Absent" value={s.attendance.absent} />
-                <CountStat label="On leave" value={s.attendance.leave} />
-              </dl>
-            </SectionCard>
-            <SectionCard title="Who ran each machine" icon={TruckIcon} to={`/machines?date=${machinesDay(period)}`} linkLabel="Who ran each machine: open the machines">
-              <p className="text-sm">Each machine of a day: the operator or driver, hours, fuel and output.</p>
-            </SectionCard>
-          </div>
 
           {s.cash.categories.some((c) => c.budget !== null) ? (
             <p className="text-xs text-muted-foreground">

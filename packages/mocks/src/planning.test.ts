@@ -73,7 +73,7 @@ describe("daily production and fuel plan (ADD-44, ADD-51, ADD-52)", () => {
       area_lines: [{ work_area_id: "gf_north_pit", planned_t: 360 }],
     };
     const set = await call("PUT", "/production-plans/2026-11-27", { token: manager, body });
-    const week = ProductionPlanPeriod.parse((await call("GET", "/production-plans?from=2026-11-23&to=2026-11-29", { token: manager })).body);
+    const week = ProductionPlanPeriod.parse((await call("GET", "/production-plans?from=2026-11-26&to=2026-11-29", { token: manager })).body);
     const past = await call("PUT", "/production-plans/2026-11-25", { token: manager, body });
     const twice = await call("PUT", "/production-plans/2026-11-27", { token: manager, body: { ...body, fuel_lines: [...body.fuel_lines, ...body.fuel_lines] } });
     const empty = await call("PUT", "/production-plans/2026-11-27", { token: manager, body: { fuel_lines: [], area_lines: [] } });
@@ -117,7 +117,7 @@ describe("fuel against the plan (ADD-58)", () => {
     const boss = await login("boss");
     const issue = (equipmentId: string, litres: number, occurredAt = at("18:30")) =>
       call("POST", "/fuel/movements", { token: storekeeper, body: { tank_id: "tank_main", kind: "issue", litres, equipment_id: equipmentId, occurred_at: occurredAt } });
-    const issuedTo = (code: string) => api.runtime.db().fuelMovements.filter((m) => m.kind === "issue" && m.equipment_code === code).length;
+    const issuedTo = (code: string) => api.runtime.db().fuelMovements.filter((m) => m.kind === "issue" && m.equipment_code === code && m.occurred_at >= at("00:00")).length;
 
     // TT 02 already had its 30 L.
     const tt02 = await issue(SEED_IDS.tt02, 10);
@@ -134,7 +134,7 @@ describe("fuel against the plan (ADD-58)", () => {
     expect(problemOf(await issue(SEED_IDS.fl01, 1)).code).toBe("FUEL_BEYOND_PLAN");
 
     // No fuel plan for the day: nothing flows.
-    const noPlan = await issue(SEED_IDS.ex01, 10, new Date("2026-11-25T08:00:00+02:00").toISOString());
+    const noPlan = await issue(SEED_IDS.ex01, 10, new Date("2026-11-18T08:00:00+02:00").toISOString());
     expect(problemOf(noPlan)).toMatchObject({ code: "FUEL_BEYOND_PLAN", errors: [{ field: "litres", message: "No fuel plan for this day" }] });
   });
 

@@ -1,4 +1,4 @@
-import { ExecutiveSummary, MachineDay, ProblemDetails, ReportSummary } from "@mine360/schemas";
+import { ExecutiveSummary, ExecutiveTrend, MachineDay, ProblemDetails, ReportSummary } from "@mine360/schemas";
 import { describe, expect, it } from "vitest";
 import { useMockApi } from "./test/harness";
 
@@ -78,5 +78,26 @@ describe("machine responsibility (ADD-55)", () => {
     expect(row("TT 02")).toMatchObject({ used: true, people: [] });
     expect(row("WP 01")).toMatchObject({ equipment: { category: "wash_plant" }, plant_fed_t: 520 });
     expect(row("GEN 01")).toMatchObject({ used: false, fuel_planned_l: 20 });
+  });
+});
+
+describe("trends (ADD-54)", () => {
+  it("gives each day planned and issued fuel and the measured output, from the week's history", async () => {
+    const trend = ExecutiveTrend.parse((await call("GET", "/executive/trend?from=2026-11-20&to=2026-11-27", { token: await login("boss") })).body);
+    const day = (date: string) => trend.days.find((d) => d.date === date);
+
+    expect(trend.days.map((d) => d.date)).toEqual(["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26"]);
+    // Six days ago: 465 L planned, 435 L issued (every issue within the plan, ADD-58).
+    expect(day("2026-11-20")).toEqual({ date: "2026-11-20", fuel_planned_l: 465, fuel_issued_l: 435, stockpiled_t: 440, processed_t: 425, gold_g: 27 });
+    expect(day("2026-11-25")).toMatchObject({ fuel_planned_l: 465, stockpiled_t: 470, processed_t: 455, gold_g: 31 });
+    expect(day("2026-11-26")).toMatchObject({ fuel_planned_l: 440, fuel_issued_l: 340, stockpiled_t: 520, processed_t: 500, gold_g: 36 });
+    for (const d of trend.days) expect(d.fuel_issued_l).toBeLessThanOrEqual(d.fuel_planned_l ?? 0);
+  });
+
+  it("checks the period", async () => {
+    const boss = await login("boss");
+    expect((await call("GET", "/executive/trend?from=2026-11-26&to=2026-11-26", { token: boss })).status).toBe(422);
+    expect((await call("GET", "/executive/trend?from=2026-01-01&to=2026-11-26", { token: boss })).status).toBe(422);
+    expect((await call("GET", "/executive/trend?from=2026-11-20&to=2026-11-27", { token: await login("manager") })).status).toBe(403);
   });
 });

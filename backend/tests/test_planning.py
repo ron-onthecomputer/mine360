@@ -106,7 +106,7 @@ async def test_a_site_manager_sets_a_day_and_a_week_is_the_sum(client: AsyncClie
     }
 
     status, plan = await call(client, manager, "PUT", "/production-plans/2026-11-29", body)
-    _, week = await call(client, manager, "GET", "/production-plans?from=2026-11-23&to=2026-11-29")
+    _, week = await call(client, manager, "GET", "/production-plans?from=2026-11-28&to=2026-11-29")
     past, _ = await call(client, manager, "PUT", "/production-plans/2026-11-27", body)
     _, twice = await call(
         client, manager, "PUT", "/production-plans/2026-11-29", {**body, "fuel_lines": body["fuel_lines"] * 2}
@@ -170,7 +170,7 @@ async def test_nothing_is_issued_beyond_the_plan_until_the_boss_approves(
     await call(client, boss, "POST", "/fuel-requests/frq_fl01_topup/approve", {})
     approved_status, approved = await issue("eq_fl01", 60)
     _, fl01_after = await issue("eq_fl01", 1)
-    _, no_plan = await issue("eq_ex01", 10, "2026-11-27T06:00:00Z")
+    _, no_plan = await issue("eq_ex01", 10, "2026-11-20T06:00:00Z")  # before the week of history
 
     assert (tt02_status, tt02["code"]) == (422, "FUEL_BEYOND_PLAN")
     assert tt02["errors"] == [{"field": "litres", "message": "Nothing left without the Boss's approval"}]

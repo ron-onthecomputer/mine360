@@ -176,6 +176,7 @@ export const API_ENDPOINTS: readonly EndpointSpec[] = [
   // the Executive portal (Phase 6, CQ-70)
   get("/executive/summary", S.ExecutiveSummary, S.ExecutivePeriodParams),
   get("/executive/machines", S.MachineDay, S.MachineDayParams),
+  get("/executive/trend", S.ExecutiveTrend, S.ExecutivePeriodParams),
   get("/people/performance", S.Paginated(S.PersonPerformance), S.PeoplePerformanceParams),
   get("/settings", S.SiteSettings),
   get("/safety-rules", S.SafetyRules),

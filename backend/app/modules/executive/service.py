@@ -37,6 +37,7 @@ from app.modules.executive.schemas import (
     ExecutiveFuel,
     ExecutiveOutput,
     ExecutiveSummary,
+    ExecutiveTrend,
     MachineDay,
     MachineDayRow,
     MachinePerson,
@@ -44,6 +45,7 @@ from app.modules.executive.schemas import (
     SectionProblems,
     SectionRef,
     SectionStages,
+    TrendDay,
 )
 from app.modules.field.models import ProblemReport
 from app.modules.fuel.models import FuelMovement, FuelRequest
@@ -64,6 +66,7 @@ MATERIAL_STAGES = ("excavated", "loaded_to_tipper", "stockpiled", "plant_fed", "
 COUNTED = ("approved", "released", "partially_accounted", "accounted", "closed")
 NO_SECTION = "Not assigned to a section"
 MAX_DAYS = 370
+MAX_TREND_DAYS = 92
 
 
 def _round(value: float, digits: int = 2) -> float:
@@ -570,3 +573,51 @@ async def machines(session: AsyncSession, user: AuthUser, *, day: dt.date, now: 
             )
         )
     return MachineDay(date=day, rows=rows)
+
+
+# --- trends (ADD-54) ------------------------------------------------------------------------------
+
+
+async def trend(session: AsyncSession, user: AuthUser, *, date_from: dt.date, date_to: dt.date) -> ExecutiveTrend:
+    """Each day of [from, to): planned and issued fuel, and the measured output stages."""
+    if date_to <= date_from:
+        raise Problem("VALIDATION_ERROR", "The period is empty.", [("to", "Must be after from")])
+    if (date_to - date_from).days > MAX_TREND_DAYS:
+        raise Problem("VALIDATION_ERROR", "At most 92 days at a time.", [("to", f"At most {MAX_TREND_DAYS} days")])
+    plans = {p.date: p for p in await _plans(session, user.site_id, date_from, date_to)}
+    issues = await _issues_by_day(session, user.site_id, date_from, date_to)
+    start, _ = local_day_bounds(date_from)
+    end, _ = local_day_bounds(date_to)
+    records = (
+        await session.execute(
+            select(MaterialRecord).where(
+                MaterialRecord.site_id == user.site_id,
+                MaterialRecord.occurred_at >= start,
+                MaterialRecord.occurred_at < end,
+            )
+        )
+    ).scalars()
+    by_day: dict[dt.date, list[MaterialRecord]] = defaultdict(list)
+    for record in records:
+        by_day[_harare_day(record.occurred_at)].append(record)
+
+    def stage(day: dt.date, name: str, unit: str) -> float | None:
+        matching = [r.quantity for r in by_day.get(day, []) if r.stage == name and r.unit == unit]
+        return _round(sum(matching)) if matching else None
+
+    days: list[TrendDay] = []
+    day = date_from
+    while day < date_to:
+        plan = plans.get(day)
+        days.append(
+            TrendDay(
+                date=day,
+                fuel_planned_l=_round(sum(float(line["fuel_l"]) for line in plan.fuel_lines), 1) if plan else None,
+                fuel_issued_l=_round(sum(issues.get(day, {}).values()), 1),
+                stockpiled_t=stage(day, "stockpiled", "t"),
+                processed_t=stage(day, "processed", "t"),
+                gold_g=stage(day, "gold_recovered", "g"),
+            )
+        )
+        day += dt.timedelta(days=1)
+    return ExecutiveTrend(from_=date_from, to=date_to, days=days)

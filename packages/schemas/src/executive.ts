@@ -108,3 +108,19 @@ export type MachineDay = z.infer<typeof MachineDay>;
 
 export const MachineDayParams = z.object({ date: IsoDate });
 export type MachineDayParams = z.infer<typeof MachineDayParams>;
+
+/** ADD-54: one day of the Boss's trends. Plan and actual apart (INV-11); a stage nobody recorded is null (INV-10). */
+export const TrendDay = z.object({
+  date: IsoDate,
+  /** The day's fuel plan; null when the day has no plan. */
+  fuel_planned_l: z.number().nonnegative().nullable(),
+  fuel_issued_l: z.number().nonnegative(),
+  stockpiled_t: z.number().nonnegative().nullable(),
+  processed_t: z.number().nonnegative().nullable(),
+  gold_g: z.number().nonnegative().nullable(),
+});
+export type TrendDay = z.infer<typeof TrendDay>;
+
+// CONTRACT-PROPOSAL (CQ-70): GET /executive/trend?from=&to= (executive.view), [from, to), at most 92 days.
+export const ExecutiveTrend = z.object({ from: IsoDate, to: IsoDate, days: z.array(TrendDay) });
+export type ExecutiveTrend = z.infer<typeof ExecutiveTrend>;

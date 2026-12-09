@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { delay, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
-import { mockApi } from "../test/setup";
-import { renderApp, setOnline, signIn } from "../test/utils";
+import { mockApi, server } from "../test/setup";
+import { MOCK_API, renderApp, setOnline, signIn } from "../test/utils";
 
 /** Phase 6 of addons-4.md: the Boss's portal (ADD-54…59) over the seeded day. */
 const db = () => mockApi.runtime.db();
@@ -17,7 +18,7 @@ describe("summary (ADD-54)", () => {
     expect(within(attention).getByText("4 decision(s) wait for you")).toBeInTheDocument();
     // ADD-58: nothing was issued beyond the plan, so nothing is flagged for it.
     expect(within(attention).queryByText(/issued beyond the fuel plan/)).not.toBeInTheDocument();
-    const fuel = await card(/^Fuel/);
+    const fuel = await card("Fuel: open the plan and forecast");
     expect(fuel).toHaveTextContent("Planned440 L");
     expect(fuel).toHaveTextContent("Issued from the store340 L");
     expect(fuel).toHaveTextContent("Beyond the plan0 L");
@@ -27,7 +28,7 @@ describe("summary (ADD-54)", () => {
   it("splits cash within the budget from cash the Boss approved, and shows the unexplained balance (INV-17)", async () => {
     renderApp("/");
     await signIn("boss");
-    const cash = await card(/^Cash/);
+    const cash = await card("Cash: open the cash summary");
     expect(cash).toHaveTextContent("Approved within the budget$200.00");
     expect(cash).toHaveTextContent("Approved outside the budget$25.00");
     expect(cash).toHaveTextContent("Waiting for you (2)$2,545.00");
@@ -45,6 +46,112 @@ describe("summary (ADD-54)", () => {
     expect(await screen.findByRole("region", { name: "Expected tonnes (plan)" })).toHaveTextContent("900 t");
     expect(screen.getByRole("region", { name: "Stockpile from trip counts" })).toHaveTextContent("659.9 t");
     expect(screen.getByRole("region", { name: "Stockpiled (measured)" })).toHaveTextContent("520 t");
+  });
+});
+
+describe("at a glance (charts)", () => {
+  const ago = (days: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare" }).format(new Date(Date.now() - days * 86_400_000));
+  const tableRows = (figure: HTMLElement) => within(figure).getAllByRole("row").slice(1);
+
+  it("leads with the headline figures, right under the decisions", async () => {
+    renderApp("/");
+    await signIn("boss");
+    const gold = await screen.findByRole("region", { name: "Gold recovered" });
+    await waitFor(() => expect(gold).toHaveTextContent(/36\sg/));
+    expect(gold).toHaveTextContent(/Plan 60\sg · measured/);
+    expect(screen.getByRole("region", { name: "Tonnes processed" })).toHaveTextContent(/500\st/);
+    const fuel = screen.getByRole("region", { name: "Fuel issued" });
+    expect(fuel).toHaveTextContent(/340\sL/);
+    expect(fuel).toHaveTextContent(/of 440\sL planned \(77%\)/);
+    expect(screen.getByRole("region", { name: "Open problems" })).toHaveTextContent("0 safety stop(s) · 0 resolved");
+
+    // After the attention strip, before the detail cards.
+    const attention = screen.getByRole("region", { name: "Needs your attention" });
+    const fuelDetail = await card("Fuel: open the plan and forecast");
+    expect(attention.compareDocumentPosition(gold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gold.compareDocumentPosition(fuelDetail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("charts the week's fuel and output day by day, plan and actual as separate lines (INV-11)", async () => {
+    renderApp("/");
+    await signIn("boss");
+    const fuel = await within(await card(/^Fuel per day/)).findByRole("figure", { name: "Fuel per day" });
+    expect(within(fuel).getByRole("list", { name: "Legend" })).toHaveTextContent("Issued from the storePlanned");
+    const days = tableRows(fuel);
+    expect(days).toHaveLength(7);
+    expect(days.at(-1)).toHaveTextContent(/340\sL.*440\sL/);
+    // Every day of the week's history stays within its plan (ADD-58).
+    expect(days[0]).toHaveTextContent(/435\sL.*465\sL/);
+
+    const output = await within(await card("Output per day")).findByRole("figure", { name: "Output per day" });
+    expect(tableRows(output).at(-1)).toHaveTextContent(/520\st.*500\st/);
+  });
+
+  it("shows people and machines as donuts, and names machines used with nobody recorded", async () => {
+    renderApp("/");
+    await signIn("boss");
+    const attendance = await within(await card("People on shift")).findByRole("figure", { name: "Attendance" });
+    expect(attendance).toHaveTextContent("75%present");
+    expect(within(attendance).getByRole("list", { name: "Legend" })).toHaveTextContent("Present675%");
+
+    const machinesCard = await card(/^Machines on /);
+    const machines = await within(machinesCard).findByRole("figure", { name: "Machines" });
+    expect(machines).toHaveTextContent("4/8working");
+    expect(within(machines).getByRole("list", { name: "Legend" })).toHaveTextContent("Nobody recorded338%");
+    expect(machinesCard).toHaveTextContent("Used with nobody recorded: TT 02, TT 03, WP 01");
+  });
+
+  it("orders the charts fuel per day, cash, output per day, fuel per machine, then people and machines", async () => {
+    renderApp("/");
+    await signIn("boss");
+    await screen.findByRole("figure", { name: "Fuel per day" });
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent ?? "");
+    const order = ["Fuel per day", "Cash per category", "Output per day", "Fuel per machine", "People on shift", "Machines on"].map((t) => titles.findIndex((x) => x.startsWith(t)));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(titles.some((t) => t.startsWith("Problems per section"))).toBe(false);
+  });
+
+  it("compares fuel per machine with its plan in columns, and shows cash per category as a pie", async () => {
+    renderApp("/");
+    await signIn("boss");
+    const perMachine = await within(await card(/^Fuel per machine/)).findByRole("figure", { name: "Fuel per machine" });
+    const ex01 = tableRows(perMachine).find((r) => r.textContent?.startsWith("EX 01"));
+    expect(ex01).toHaveTextContent(/100\sL.*110\sL/);
+    const cashCard = await card("Cash per category");
+    const pie = await within(cashCard).findByRole("figure", { name: "Cash per category" });
+    expect(within(pie).getByRole("list", { name: "Legend" })).toHaveTextContent("Fuel$2,50090%");
+    // The table keeps the split the pie leaves out: within the budget, outside it, waiting (ADD-56).
+    const parts = within(cashCard).getAllByRole("row").find((r) => r.textContent?.startsWith("Parts"));
+    expect(parts).toHaveTextContent("Parts$200$0$0$200");
+  });
+
+  it("shows an empty state for each chart that has nothing to show", async () => {
+    renderApp(`/?view=day&date=${ago(30)}`);
+    await signIn("boss");
+    expect(await within(await card("People on shift")).findByText("No attendance marked")).toBeInTheDocument();
+    expect(await within(await card(/^Fuel per day/)).findByText("No fuel planned or issued")).toBeInTheDocument();
+    expect(await within(await card("Output per day")).findByText("Nothing recorded yet")).toBeInTheDocument();
+    expect(within(await card("Cash per category")).getByText("No cash requested")).toBeInTheDocument();
+    expect(await within(await card(/^Fuel per machine/)).findByText("No fuel plan for this day")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Gold recovered" })).toHaveTextContent("Not recorded");
+  });
+
+  it("holds each chart's place with a loading state while the data loads", async () => {
+    server.use(
+      http.get(`${MOCK_API}/executive/summary`, async () => {
+        await delay("infinite");
+      }),
+      http.get(`${MOCK_API}/executive/trend`, async () => {
+        await delay("infinite");
+      }),
+    );
+    renderApp("/");
+    await signIn("boss");
+    expect(await screen.findByRole("status", { name: "Loading people on shift" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading fuel per day" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading output per day" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading cash per category" })).toBeInTheDocument();
   });
 });
 
@@ -120,13 +227,20 @@ describe("decisions (ADD-59)", () => {
 
 describe("plan and forecast (ADD-57)", () => {
   it("shows today's plan with its assumptions, and days without a plan", async () => {
-    renderApp("/plan");
+    const day = (offset: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare" }).format(new Date(Date.now() + offset * 86_400_000));
+    renderApp(`/plan?view=day&date=${day(0)}`);
     await signIn("boss");
     const total = await card(/in total$/);
     expect(within(total).getByRole("region", { name: "Expected tonnes" })).toHaveTextContent("900 t");
     expect(within(total).getByRole("region", { name: "Expected gold" })).toHaveTextContent("60 g");
-    expect(screen.getAllByText(/: no plan yet/).length).toBeGreaterThan(0);
     expect(screen.getByRole("region", { name: "Forecast tonnes today" })).toBeInTheDocument();
+  });
+
+  it("shows the days of a future week that have no plan yet", async () => {
+    const nextWeek = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Harare" }).format(new Date(Date.now() + 7 * 86_400_000));
+    renderApp(`/plan?view=week&date=${nextWeek}`);
+    await signIn("boss");
+    expect(await screen.findAllByText(/: no plan yet/)).toHaveLength(7);
   });
 });
 

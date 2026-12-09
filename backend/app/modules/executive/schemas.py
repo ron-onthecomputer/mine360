@@ -140,3 +140,22 @@ class MachineDayRow(BaseModel):
 class MachineDay(BaseModel):
     date: dt.date
     rows: list[MachineDayRow]
+
+
+class TrendDay(BaseModel):
+    """ADD-54: one day of the Boss's trends; plan and actual apart (INV-11), a missing stage is null."""
+
+    date: dt.date
+    fuel_planned_l: float | None
+    fuel_issued_l: float
+    stockpiled_t: float | None
+    processed_t: float | None
+    gold_g: float | None
+
+
+class ExecutiveTrend(BaseModel):
+    from_: dt.date = Field(alias="from", serialization_alias="from")
+    to: dt.date
+    days: list[TrendDay]
+
+    model_config = {"populate_by_name": True}

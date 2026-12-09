@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockApi } from "../../test/setup";
 import { renderApp, revoke, setOnline, signIn } from "../../test/utils";
+import { weekOf } from "./lib/week";
 
 /** Phase 4 of addons-4.md: Production plan › Daily plan (ADD-43, ADD-44, ADD-51, ADD-52). */
 const section = async (name: string) => (await screen.findByRole("heading", { level: 2, name })).closest("section") as HTMLElement;
@@ -34,7 +35,13 @@ describe("Daily plan", () => {
     expect(within(plan).getAllByText("Measured").length).toBeGreaterThan(0);
 
     const week = await section("This week");
-    expect(within(week).getByText("Week").closest("tr")).toHaveTextContent("440");
+    // The week is the sum of its days: today's 440 L plus the history days that fall in this week.
+    const { from, to } = weekOf(today());
+    const weekLitres = mockApi.runtime
+      .db()
+      .dailyPlans.filter((p) => p.date >= from && p.date <= to)
+      .reduce((sum, p) => sum + p.fuel_lines.reduce((s, l) => s + l.fuel_l, 0), 0);
+    expect(within(week).getByText("Week").closest("tr")).toHaveTextContent(weekLitres.toLocaleString("en-ZW"));
     // A role without shift.plan watches: no planning buttons (INV-20).
     expect(screen.queryByRole("button", { name: /Enter a grading|Change the plan/ })).not.toBeInTheDocument();
   });

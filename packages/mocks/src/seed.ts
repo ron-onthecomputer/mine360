@@ -3,6 +3,7 @@
  * machines and records for realism. All times are built from the mock clock's Harare date, so
  * "today" is always today. Names, phones and emails are fictional; password "demo" is mocks only.
  */
+import { HISTORY_DAYS, HISTORY_OUTPUT, historyIssuedLitres, historyPlanLitres } from "./history";
 import type {
   Stockpile,
   WashPlantRun,
@@ -503,8 +504,17 @@ export function createSeed(clock: Clock): MockDb {
     // EX 02's low-fuel top-up, approved by the System within its plan (110 L).
     mv("fm_ex02_topup", "issue", 40, t("10:40"), "EX 02", ids.southDeployment, "Issue slip 1047 (approved top-up)"),
   ];
+  // The closed days' issues (history.ts), each within that day's plan (ADD-58).
+  const issueTimes = ["06:20", "06:25", "06:28", "06:30", "06:35", "06:38", "07:00", "07:05"];
+  for (const d of HISTORY_DAYS) {
+    Object.entries(historyIssuedLitres(d)).forEach(([code, litres], i) => {
+      const slug = code.replace(" ", "").toLowerCase();
+      fuelMovements.push(mv(`fm_h${d}_${slug}`, "issue", litres, harareTime(addDays(today, -d), issueTimes[i] ?? "07:10"), code, null, `Issue slip ${900 + d * 10 + i}`));
+    });
+  }
+  // The book balance follows the last dip count (yesterday 18:00): only issues after it reduce it.
   const issuedFromMain = fuelMovements
-    .filter((m) => m.tank_id === ids.mainTank && m.kind === "issue")
+    .filter((m) => m.tank_id === ids.mainTank && m.kind === "issue" && m.occurred_at > y("18:00"))
     .reduce((sum, m) => sum + m.litres, 0);
   const fuelTanks = [
     { id: ids.mainTank, name: "Main diesel tank", capacity_l: 20000, book_balance_l: 7965 - issuedFromMain, last_count: { litres: 7965, counted_at: y("18:00") } },
@@ -554,6 +564,17 @@ export function createSeed(clock: Clock): MockDb {
       area_lines: [{ work_area_id: "gf_north_pit", planned_t: 600 }, { work_area_id: "gf_south_pit", planned_t: 300 }],
     },
   ];
+  // The closed days' plans (history.ts): the Executive trends show planned against issued fuel.
+  for (const d of HISTORY_DAYS) {
+    const litres = historyPlanLitres(d);
+    const id = (code: string) => equipment.find((e) => e.code === code)?.id ?? code;
+    dailyPlans.push({
+      date: addDays(today, -d), note: null, set_by_name: "Tatenda Moyo", set_at: harareTime(addDays(today, -d - 1), "17:30"),
+      fuel_lines: Object.entries(litres).map(([code, l]) => fuelLine(id(code), l, code.startsWith("EX") ? 2 : 0.5, code.startsWith("EX") ? 1.5 : 0.5)),
+      area_lines: [{ work_area_id: "gf_north_pit", planned_t: 600 }, { work_area_id: "gf_south_pit", planned_t: 300 }],
+    });
+  }
+  dailyPlans.sort((a, b) => a.date.localeCompare(b.date));
   // ADD-48: EX 01's tasks for the day.
   const taskPlans: Record<string, MockTaskPlan> = {
     [ids.exampleDeployment]: {
@@ -721,7 +742,20 @@ export function createSeed(clock: Clock): MockDb {
     pile: stage === "stockpiled" || stage === "plant_fed" ? HG1 : null, wash_run_id: run,
   });
   // INV-16: each stage is its own record; the camera never counts gold.
+  const historyRecords: MaterialRecord[] = Object.entries(HISTORY_OUTPUT).flatMap(([days, [exc, stock, fed, proc, gold]]) => {
+    const date = addDays(today, -Number(days));
+    const at = (hhmm: string) => harareTime(date, hhmm);
+    const id = (stage: string) => `mr_h${days}_${stage}`;
+    return [
+      mr(id("exc"), "excavated", exc, "t", "Weighbridge tickets", at("13:30"), "Farai Ncube", date, null, "North pit", null),
+      mr(id("del"), "stockpiled", stock, "t", "Weighbridge tickets", at("14:00"), "Farai Ncube", date, id("exc"), "North pit", "HG-1"),
+      mr(id("fed"), "plant_fed", fed, "t", "Plant feed log", at("15:30"), "Tatenda Moyo", date, id("del"), null, "Wash plant"),
+      mr(id("proc"), "processed", proc, "t", "Plant throughput meter", at("17:30"), "Tatenda Moyo", date, id("fed"), null, "Wash plant"),
+      mr(id("gold"), "gold_recovered", gold, "g", "Smelt house scale (sealed)", at("18:30"), "Tatenda Moyo", date, id("proc"), null, null),
+    ];
+  });
   const materialRecords: MaterialRecord[] = [
+    ...historyRecords,
     mr("mr_y_exc", "excavated", 480, "t", "Weighbridge tickets", y("13:30"), "Farai Ncube", yesterday, null, "North pit", null),
     mr("mr_y_del", "stockpiled", 470, "t", "Weighbridge tickets", y("14:00"), "Farai Ncube", yesterday, "mr_y_exc", "North pit", "HG-1"),
     mr("mr_y_fed", "plant_fed", 470, "t", "Plant feed log", y("15:30"), "Tatenda Moyo", yesterday, "mr_y_del", null, "Wash plant", "wr_y"),

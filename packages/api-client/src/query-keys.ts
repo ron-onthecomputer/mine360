@@ -163,6 +163,7 @@ export const queryKeys = {
     all: () => ["executive"] as const,
     summary: (params: ExecutivePeriodParams) => ["executive", "summary", p(params)] as const,
     machines: (params: MachineDayParams) => ["executive", "machines", p(params)] as const,
+    trend: (params: ExecutivePeriodParams) => ["executive", "trend", p(params)] as const,
   },
   // Phase 5 (CONTRACT-PROPOSAL, CQ-69): stockpiles, trip counts, wash plant runs.
   stockpiles: {

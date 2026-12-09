@@ -129,3 +129,26 @@ async def test_who_ran_each_machine(client: AsyncClient, riverbed: AsyncSession)
     assert (rows["TT 02"]["used"], rows["TT 02"]["people"]) == (True, [])
     assert (rows["WP 01"]["equipment"]["category"], rows["WP 01"]["plant_fed_t"]) == ("wash_plant", 520.0)
     assert (rows["GEN 01"]["used"], rows["GEN 01"]["fuel_planned_l"]) == (False, 20.0)
+
+
+async def test_the_trend_gives_each_day_plan_issues_and_output(client: AsyncClient, riverbed: AsyncSession) -> None:
+    """ADD-54: the week of history (seed/history.py), the same figures as the mock."""
+    boss = await demo_sign_in(client, "boss", app="executive")
+
+    status, trend = await get(client, boss, "/executive/trend?from=2026-11-22&to=2026-11-29")
+    days = {d["date"]: d for d in trend["days"]}
+    manager = await demo_sign_in(client, "manager")
+    refused, _ = await get(client, manager, "/executive/trend?from=2026-11-22&to=2026-11-29")
+    _, too_long = await get(client, boss, "/executive/trend?from=2026-01-01&to=2026-11-29")
+
+    assert status == 200, trend
+    assert list(days) == [f"2026-11-{d}" for d in range(22, 29)]
+    assert days["2026-11-22"] == {
+        "date": "2026-11-22", "fuel_planned_l": 465.0, "fuel_issued_l": 435.0, "stockpiled_t": 440.0,
+        "processed_t": 425.0, "gold_g": 27.0,
+    }  # fmt: skip
+    assert (days["2026-11-27"]["stockpiled_t"], days["2026-11-27"]["gold_g"]) == (470.0, 31.0)
+    assert (days["2026-11-28"]["fuel_planned_l"], days["2026-11-28"]["fuel_issued_l"]) == (440.0, 340.0)
+    assert all(d["fuel_issued_l"] <= (d["fuel_planned_l"] or 0) for d in trend["days"])
+    assert refused == 403
+    assert too_long["errors"] == [{"field": "to", "message": "At most 92 days"}]

@@ -120,6 +120,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-ink: var(--chart-ink);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -224,9 +225,11 @@
   --simulated: oklch(0.518 0.226 323.9); /* #A21CAF */
   --chart-1: oklch(0.488 0.217 264.4); /* #1D4ED8 */
   --chart-2: oklch(0.553 0.174 38.4); /* #C2410C */
-  --chart-3: oklch(0.511 0.086 186.4); /* #0F766E */
+  --chart-3: #0d9488; /* teal-600: the old #0F766E failed the chroma floor (dataviz validator) */
   --chart-4: oklch(0.496 0.237 301.9); /* #7E22CE */
   --chart-5: oklch(0.554 0.121 66.4); /* #A16207 */
+  /* Text printed inside a chart fill (all five fills are dark enough for white). */
+  --chart-ink: #ffffff;
   --sidebar: var(--color-white);
   --sidebar-foreground: var(--color-zinc-950);
   --sidebar-primary: var(--color-zinc-900);
@@ -296,11 +299,13 @@
   --estimate-forecast: oklch(0.827 0.108 306.4); /* #D8B4FE */
   --estimate-measured: oklch(0.800 0.182 151.7); /* #4ADE80 */
   --simulated: oklch(0.833 0.132 321.4); /* #F0ABFC */
-  --chart-1: oklch(0.714 0.143 254.6); /* #60A5FA */
-  --chart-2: oklch(0.758 0.159 55.9); /* #FB923C */
-  --chart-3: oklch(0.785 0.133 181.9); /* #2DD4BF */
-  --chart-4: oklch(0.722 0.177 305.5); /* #C084FC */
-  --chart-5: oklch(0.861 0.173 91.9); /* #FACC15 */
+  /* Dark steps validated against the zinc-900 card: lightness 0.48–0.70, CVD-separated (dataviz). */
+  --chart-1: #3b82f6;
+  --chart-2: #ea580c;
+  --chart-3: #0d9488;
+  --chart-4: #a855f7;
+  --chart-5: #ca8a04;
+  --chart-ink: #09090b; /* near-black inside the lighter dark-mode fills */
   --sidebar: var(--color-zinc-900);
   --sidebar-foreground: var(--color-zinc-100);
   --sidebar-primary: var(--color-zinc-100);

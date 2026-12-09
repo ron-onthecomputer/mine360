@@ -34,7 +34,8 @@ async def test_tanks_and_ledger(client: AsyncClient, riverbed: AsyncSession) -> 
     assert main["book_balance_l"] == 7625  # 7 965 counted − 340 issued today
     assert main["last_count"] == {"litres": 7965.0, "counted_at": "2026-11-27T16:00:00Z"}
     assert movements[0]["id"] == "fm_ex02_topup"  # newest first
-    assert movements[-1]["kind"] == "delivery"
+    # Newest first throughout (the week of history pushes the delivery to a later page).
+    assert [m["occurred_at"] for m in movements] == sorted((m["occurred_at"] for m in movements), reverse=True)
 
 
 async def test_employees_never_issue_fuel(client: AsyncClient, riverbed: AsyncSession) -> None:

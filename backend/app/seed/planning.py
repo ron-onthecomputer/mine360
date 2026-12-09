@@ -3,9 +3,12 @@ gradings, the day's production and fuel plan made the evening before, and EX 01'
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.planning.models import DailyPlan, DeploymentTaskPlan, OreGrading
+from app.seed.history import HISTORY_DAYS, history_plan_litres, machine_id
 from app.seed.riverbed import EXAMPLE_DEPLOYMENT, SITE, TENANT, SeedClock
 
 # (id, work area, name, sand %, grade g/t, label, entered at)
@@ -44,6 +47,20 @@ async def seed_planning(session: AsyncSession, clock: SeedClock) -> None:
             set_by_id="usr_tatenda", set_by_name="Tatenda Moyo", set_at=clock.y("17:30"),
         )
     )  # fmt: skip
+    # The closed days' plans (seed/history.py): the Executive trends show planned against issued fuel.
+    for days in HISTORY_DAYS:
+        session.add(
+            DailyPlan(
+                id=f"dp_h{days}", tenant_id=TENANT, site_id=SITE, date=clock.today - timedelta(days=days), note=None,
+                fuel_lines=[
+                    {"equipment_id": machine_id(code), "fuel_l": litres, "oil_l": 2 if code.startswith("EX") else 0.5,
+                     "grease_kg": 1.5 if code.startswith("EX") else 0.5}
+                    for code, litres in history_plan_litres(days).items()
+                ],
+                area_lines=[{"work_area_id": area, "planned_t": tonnes} for area, tonnes in AREA_LINES],
+                set_by_id="usr_tatenda", set_by_name="Tatenda Moyo", set_at=clock.days_ago(days + 1, "17:30"),
+            )
+        )  # fmt: skip
     session.add(
         DeploymentTaskPlan(
             deployment_id=EXAMPLE_DEPLOYMENT,

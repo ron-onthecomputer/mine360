@@ -29,6 +29,7 @@ from app.modules.finance.models import CostEntry, GoldSale
 from app.modules.fuel.models import FuelMovement, FuelReconDay, FuelRequest, FuelTank
 from app.modules.notifications.models import Notification
 from app.modules.production.models import MaterialRecord
+from app.seed.history import HISTORY_DAYS, HISTORY_OUTPUT, history_issued_litres
 from app.seed.riverbed import (
     EXAMPLE_DEPLOYMENT,
     NORTH,
@@ -44,6 +45,7 @@ from app.seed.riverbed import (
 MAIN_TANK = "tank_main"
 EQUIPMENT_IDS = {
     "EX 01": "eq_ex01", "FL 01": "eq_fl01", "TT 01": "eq_tt01", "TT 02": "eq_tt02", "EX 02": "eq_ex02", "TT 03": "eq_tt03",
+    "WP 01": "eq_wp01", "GEN 01": "eq_gen01",
 }  # fmt: skip
 PEOPLE = {
     "Farai Ncube": "usr_farai", "Blessing Zulu": "usr_blessing", "Tatenda Moyo": "usr_tatenda",
@@ -71,7 +73,17 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
         # EX 02's low-fuel top-up, approved by the System within its plan (110 L).
         ("fm_ex02_topup", "issue", 40, t("10:40"), "EX 02", SOUTH_DEPLOYMENT, "Issue slip 1047 (approved top-up)"),
     ]
+    # The book balance follows the last dip count (yesterday 18:00): only today's issues reduce it.
     issued = sum(litres for _, kind, litres, *_ in movements if kind == "issue")
+    # The closed days' issues (seed/history.py), each within that day's plan (ADD-58); before the count.
+    times = ["06:20", "06:25", "06:28", "06:30", "06:35", "06:38", "07:00", "07:05"]
+    for days in HISTORY_DAYS:
+        for i, (machine, litres) in enumerate(history_issued_litres(days).items()):
+            slug = machine.replace(" ", "").lower()
+            movements.append(
+                (f"fm_h{days}_{slug}", "issue", litres, clock.days_ago(days, times[i]), machine, None,
+                 f"Issue slip {900 + days * 10 + i}")
+            )  # fmt: skip
     session.add_all(
         [
             FuelTank(
@@ -305,7 +317,23 @@ async def seed_production(session: AsyncSession, clock: SeedClock) -> None:
     t, y = clock.t, clock.y
     today, yesterday = clock.today.isoformat(), clock.yesterday.isoformat()
     # INV-16: each stage is its own record; the camera never counts gold.
+    history: list[tuple[str, str, float, str, str, datetime, str, str, str | None, str | None, str | None]] = []
+    for days, (exc, stock, fed, proc, gold) in HISTORY_OUTPUT.items():
+        day = (clock.today - timedelta(days=days)).isoformat()
+
+        def at_h(hhmm: str, days: int = days) -> datetime:
+            return clock.days_ago(days, hhmm)
+
+        rid = f"mr_h{days}_"
+        history += [
+            (rid + "exc", "excavated", exc, "t", "Weighbridge tickets", at_h("13:30"), "Farai Ncube", day, None, "North pit", None),
+            (rid + "del", "stockpiled", stock, "t", "Weighbridge tickets", at_h("14:00"), "Farai Ncube", day, rid + "exc", "North pit", "HG-1"),
+            (rid + "fed", "plant_fed", fed, "t", "Plant feed log", at_h("15:30"), "Tatenda Moyo", day, rid + "del", None, "Wash plant"),
+            (rid + "proc", "processed", proc, "t", "Plant throughput meter", at_h("17:30"), "Tatenda Moyo", day, rid + "fed", None, "Wash plant"),
+            (rid + "gold", "gold_recovered", gold, "g", "Smelt house scale (sealed)", at_h("18:30"), "Tatenda Moyo", day, rid + "proc", None, None),
+        ]  # fmt: skip
     records = [
+        *history,
         ("mr_y_exc", "excavated", 480, "t", "Weighbridge tickets", y("13:30"), "Farai Ncube", yesterday, None, "North pit", None),
         ("mr_y_del", "stockpiled", 470, "t", "Weighbridge tickets", y("14:00"), "Farai Ncube", yesterday, "mr_y_exc", "North pit", "HG-1"),
         ("mr_y_fed", "plant_fed", 470, "t", "Plant feed log", y("15:30"), "Tatenda Moyo", yesterday, "mr_y_del", None, "Wash plant"),
