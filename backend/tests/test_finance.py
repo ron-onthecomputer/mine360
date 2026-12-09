@@ -193,7 +193,9 @@ async def test_the_period_report_keeps_everything_separate(client: AsyncClient, 
         "processed",
         "gold_recovered",
     ]
-    assert set(report["fuel"]) == {"issued_l", "field_recorded_l", "estimated_l", "rows_needing_review"}
+    assert set(report["fuel"]) == {
+        "planned_l", "issued_l", "field_recorded_l", "estimated_l", "beyond_plan_l", "rows_needing_review",
+    }  # fmt: skip
     assert report["cash"]["released"]["currency"] == "USD"
     assert report["equipment"]
     assert empty.status_code == 422

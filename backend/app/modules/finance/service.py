@@ -24,6 +24,7 @@ from app.modules.cash.models import CashRequest, Receipt
 from app.modules.corrections.service import current_values
 from app.modules.deployments.models import Deployment
 from app.modules.equipment.models import Equipment
+from app.modules.executive.service import beyond_plan_litres, planned_litres, within_outside
 from app.modules.finance.models import CostEntry, GoldSale
 from app.modules.finance.schemas import (
     CostEntryOut,
@@ -316,6 +317,8 @@ async def report_summary(
 
     recon = [r for r in await reconciliation_rows(session, user.site_id) if date_from <= r.date < date_to]
     fuel = ReportFuel(
+        planned_l=await planned_litres(session, user.site_id, date_from, date_to),
+        beyond_plan_l=await beyond_plan_litres(session, user.site_id, date_from, date_to),
         issued_l=round(sum(r.issued_l for r in recon), 1),
         field_recorded_l=round(sum(r.field_recorded_l for r in recon), 1),
         estimated_l=round(sum(r.estimated_l for r in recon), 1),
@@ -340,9 +343,12 @@ async def report_summary(
     verified = sum((r.amount for r in receipts if r.status == "verified"), Decimal("0"))
     released = sum((c.released for c in usd), Decimal("0"))
     returned = sum((c.returned for c in usd), Decimal("0"))
+    within, outside = await within_outside(session, usd)
     cash = ReportCash(
         requests=len(usd),
         requested=money(sum((c.amount for c in usd), Decimal("0")), "USD"),
+        within_plan=within,
+        outside_plan=outside,
         released=money(released, "USD"),
         verified=money(verified, "USD"),
         returned=money(returned, "USD"),

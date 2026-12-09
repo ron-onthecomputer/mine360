@@ -91,6 +91,8 @@ class ProfitAndLoss(BaseModel):
 
 
 class ReportFuel(BaseModel):
+    planned_l: float  # ADD-58 (CQ-70)
+    beyond_plan_l: float  # ADD-58 (CQ-70)
     issued_l: float
     field_recorded_l: float
     estimated_l: float
@@ -100,6 +102,8 @@ class ReportFuel(BaseModel):
 class ReportCash(BaseModel):
     requests: int
     requested: Money
+    within_plan: Money  # ADD-56 (CQ-70): approved by the System within the budget
+    outside_plan: Money  # ADD-56 (CQ-70): approved by a person outside it
     released: Money
     verified: Money
     returned: Money
