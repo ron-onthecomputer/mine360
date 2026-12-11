@@ -36,6 +36,8 @@ export const ROLES = [
   "cashier",
   // CONTRACT-PROPOSAL (CQ-69): ADD-49 the gate guard who counts tipper trips per stockpile.
   "guard",
+  // CONTRACT-PROPOSAL (CQ-85): additions.md §L the cook, in the Employee app.
+  "cook",
   "platform_admin",
 ] as const;
 export const Role = z.enum(ROLES);

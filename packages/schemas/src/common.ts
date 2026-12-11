@@ -73,6 +73,12 @@ export const ERROR_CODES = [
   "ORE_GRADE_REQUIRED",
   // CONTRACT-PROPOSAL (CQ-71): ADD-58 fuel beyond the day's plan without the Boss's approval, or no plan.
   "FUEL_BEYOND_PLAN",
+  // CONTRACT-PROPOSAL (CQ-72): ADD-60 the same executive cannot give both approvals (409).
+  "APPROVAL_ALREADY_GIVEN",
+  // CONTRACT-PROPOSAL (CQ-72): ADD-62a a ZWG request with no rate in the last 7 days (422).
+  "EXCHANGE_RATE_MISSING",
+  // CONTRACT-PROPOSAL (CQ-81): additions.md §L a new request that would split an open purchase (409).
+  "SPLIT_PURCHASE",
 ] as const;
 export const ErrorCode = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCode>;

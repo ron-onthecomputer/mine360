@@ -22,6 +22,7 @@ import type {
   Page,
   ProblemReport,
   ProblemReportListParams,
+  RecordProblemLossRequest,
   ResolveProblemReportRequest,
   PeoplePerformanceParams,
   PersonPerformance,
@@ -64,6 +65,7 @@ import {
   getSettings,
   listPeoplePerformance,
   listShiftRequests,
+  recordProblemLoss,
   resolveProblemReport,
   updateOperatingRules,
   updateRolePermissions,
@@ -270,6 +272,20 @@ export function useAcknowledgeSafetyRulesMutation(
 export interface ResolveProblemReportVariables extends IdempotentVariables {
   problemReportId: string;
   body: ResolveProblemReportRequest;
+}
+
+export interface RecordProblemLossVariables extends IdempotentVariables {
+  problemReportId: string;
+  body: RecordProblemLossRequest;
+}
+
+/** ADD-77: the cause, owner and fix of a breakdown or stoppage. */
+export function useRecordProblemLossMutation(options?: CommandOptions<ProblemReport, RecordProblemLossVariables>) {
+  return useCommand(
+    ({ problemReportId, body }, idempotencyKey) => recordProblemLoss(problemReportId, body, { idempotencyKey }),
+    (qc) => invalidate(qc, queryKeys.problemReports.all(), queryKeys.dashboard.all()),
+    options,
+  );
 }
 
 export function useResolveProblemReportMutation(options?: CommandOptions<ProblemReport, ResolveProblemReportVariables>) {

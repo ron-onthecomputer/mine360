@@ -5,7 +5,10 @@ import { Currency, Id, IsoDate, IsoDateTime, Money, PageParams } from "./common"
 /* Weekly budget plan (ADD-38) and cash against the budget (ADD-39), addons-4.md Phase 3       */
 /* ------------------------------------------------------------------------------------------ */
 
-export const BUDGET_CATEGORIES = ["fuel", "food", "parts", "ppe", "transport", "other"] as const;
+// CONTRACT-PROPOSAL (CQ-83): additions.md §L "salaries" is paid by pay runs, never by a cash request.
+export const BUDGET_CATEGORIES = ["fuel", "food", "parts", "ppe", "transport", "other", "salaries"] as const;
+/** The categories a cash request may use (salaries are paid by pay runs). */
+export const CASH_CATEGORIES = ["fuel", "food", "parts", "ppe", "transport", "other"] as const;
 export const BudgetCategory = z.enum(BUDGET_CATEGORIES);
 export type BudgetCategory = z.infer<typeof BudgetCategory>;
 

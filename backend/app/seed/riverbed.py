@@ -65,6 +65,8 @@ class SeedClock:
 # (id, name, role, sections, job, demo login n or None)
 PEOPLE: list[tuple[str, str, str, tuple[str, ...], str, int | None]] = [
     ("usr_simba", "Simba Mutasa", "boss", (NORTH, SOUTH), "Owner", 1),
+    # ADD-61 (CQ-72): a second executive; any two executives approve above the limit (no lead executive).
+    ("usr_ruvimbo", "Ruvimbo Sithole", "boss", (NORTH, SOUTH), "Director", 9),
     # ADD-37: one Site manager role replaces the Project Manager and the section supervisor. Farai is a
     # second Site manager, so a request one makes can be decided by the other (INV-21).
     ("usr_tatenda", "Tatenda Moyo", "site_manager", (NORTH, SOUTH), "Site manager", 2),
@@ -75,6 +77,8 @@ PEOPLE: list[tuple[str, str, str, tuple[str, ...], str, int | None]] = [
     ("usr_tendai", "Tendai Mhlanga", "platform_admin", (), "Mine360 platform team", 7),
     # ADD-49: the gate guard counts tipper trips per stockpile.
     ("usr_kudzai", "Kudzai Nhamo", "guard", (NORTH, SOUTH), "Gate guard", 8),
+    # additions.md §L (CQ-85): the cook records meals in the Employee app.
+    ("usr_rudo", "Rudo Chikwanha", "cook", (NORTH, SOUTH), "Cook", 10),
     # Other staff (no sign-in).
     ("usr_blessing", "Blessing Zulu", "site_manager", (NORTH, SOUTH), "Site manager", None),
     ("usr_tafadzwa", "Tafadzwa Chirwa", "employee", (NORTH,), "Loader operator", None),
@@ -87,9 +91,11 @@ PEOPLE: list[tuple[str, str, str, tuple[str, ...], str, int | None]] = [
     ("usr_nomsa", "Nomsa Ndlovu", "employee", (SOUTH,), "Tipper driver", None),
 ]
 
-# Sign-in aliases shown by the apps' demo hint: boss, manager, farai, employee, storekeeper, cashier, guard, admin.
+# Sign-in aliases shown by the apps' demo hint: boss, manager, farai, employee, storekeeper, cashier, guard, cook,
+# admin.
 ALIASES = {
     "usr_simba": "boss",
+    "usr_ruvimbo": "boss2",
     "usr_tatenda": "manager",
     "usr_farai": "farai",
     "usr_tinashe": "employee",
@@ -97,6 +103,7 @@ ALIASES = {
     "usr_nyasha": "cashier",
     "usr_tendai": "admin",
     "usr_kudzai": "guard",
+    "usr_rudo": "cook",
 }
 
 

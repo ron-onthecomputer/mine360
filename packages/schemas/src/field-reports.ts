@@ -45,6 +45,21 @@ export const FieldReportReceipt = z.object({
 });
 export type FieldReportReceipt = z.infer<typeof FieldReportReceipt>;
 
+/**
+ * ADD-77: a breakdown, delay or stoppage's recorded cause, what it affected (machine, place or
+ * process), who owns the fix, the corrective action and when it should be resolved.
+ */
+export const ProblemLoss = z.object({
+  cause: z.string(),
+  affected: z.string(),
+  owner: z.object({ id: Id, name: z.string() }),
+  corrective_action: z.string(),
+  expected_resolution_at: IsoDateTime,
+  recorded_by_name: z.string(),
+  recorded_at: IsoDateTime,
+});
+export type ProblemLoss = z.infer<typeof ProblemLoss>;
+
 // CONTRACT-PROPOSAL (CQ-36): GET /problem-reports?section_id=&status= so supervisors and the PM see
 // what was reported.
 export const ProblemReport = z.object({
@@ -70,8 +85,22 @@ export const ProblemReport = z.object({
   resolved_by_name: z.string().nullish(),
   resolved_at: IsoDateTime.nullish(),
   resolution_note: z.string().nullish(),
+  // CONTRACT-PROPOSAL (CQ-75): ADD-77 the recorded cause, owner and fix (never guessed); null until recorded.
+  loss: ProblemLoss.nullish(),
+  /** ADD-77: minutes from occurred_at to resolved_at; null while open. */
+  duration_min: z.number().int().nonnegative().nullish(),
 });
 export type ProblemReport = z.infer<typeof ProblemReport>;
+
+// CONTRACT-PROPOSAL (CQ-75): POST /problem-reports/{id}/loss (problem.resolve). Recording again replaces it.
+export const RecordProblemLossRequest = z.object({
+  cause: z.string().trim().min(1).max(300),
+  affected: z.string().trim().min(1).max(200),
+  owner_id: Id,
+  corrective_action: z.string().trim().min(1).max(500),
+  expected_resolution_at: IsoDateTime,
+});
+export type RecordProblemLossRequest = z.infer<typeof RecordProblemLossRequest>;
 
 export const ProblemReportListParams = PageParams.extend({
   section_id: Id.optional(),

@@ -185,7 +185,7 @@ export function RequestsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Requests" description="Food, PPE, tools, equipment, assistance and anything else for your crew. Employees' requests wait here for your decision." />
+      <PageHeader title="Requests" />
       <RequirePermission perm="request.create">
         {isPending ? <Skeleton className="h-64 w-full" /> : <NewRequestForm sectionIds={sectionIds} sectionName={sectionName} shiftId={shift?.id ?? null} />}
       </RequirePermission>

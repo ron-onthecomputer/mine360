@@ -42,12 +42,23 @@ export type ConfirmCrewListRequest = z.infer<typeof ConfirmCrewListRequest>;
 
 // CONTRACT-PROPOSAL (CQ-57): GET|POST /shifts/{id}/tasks, POST /tasks/{id}/done. The supervisor
 // gives a task to one worker or the whole crew (no employee); the worker ticks it. No photo.
+export const CREW_TASK_TIMINGS = ["untimed", "scheduled", "in_progress", "overdue", "done"] as const;
+export const CrewTaskTiming = z.enum(CREW_TASK_TIMINGS);
+export type CrewTaskTiming = z.infer<typeof CrewTaskTiming>;
+
 export const CrewTask = z.object({
   id: Id,
   shift_id: Id,
   section_id: Id,
   employee: PersonRef.nullable(),
   title: z.string(),
+  // CONTRACT-PROPOSAL (CQ-75): ADD-75 a timed task: where, on which machine, from when to when.
+  // Untimed tasks keep working (all null). `timing` is the server's view at the time of the answer.
+  location: z.string().nullable(),
+  equipment: z.object({ id: Id, code: z.string() }).nullable(),
+  starts_at: IsoDateTime.nullable(),
+  ends_at: IsoDateTime.nullable(),
+  timing: CrewTaskTiming,
   created_by_name: z.string(),
   created_at: IsoDateTime,
   done_at: IsoDateTime.nullable(),
@@ -59,6 +70,11 @@ export const CreateCrewTaskRequest = z.object({
   section_id: Id,
   employee_id: Id.optional(),
   title: z.string().trim().min(1).max(200),
+  // CONTRACT-PROPOSAL (CQ-75): ADD-75. Both times or neither; one worker's timed tasks never overlap.
+  location: z.string().trim().max(120).optional(),
+  equipment_id: Id.optional(),
+  starts_at: IsoDateTime.optional(),
+  ends_at: IsoDateTime.optional(),
 });
 export type CreateCrewTaskRequest = z.infer<typeof CreateCrewTaskRequest>;
 

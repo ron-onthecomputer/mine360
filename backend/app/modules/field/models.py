@@ -54,6 +54,10 @@ class ProblemReport(Base):
     resolved_by_name: Mapped[str | None] = mapped_column(Text)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolution_note: Mapped[str | None] = mapped_column(Text)
+    # ADD-77 (CQ-75): the recorded cause, what it affected, the owner, the fix and when it should be
+    # resolved: {cause, affected, owner {id, name}, corrective_action, expected_resolution_at,
+    # recorded_by_name, recorded_at}. Null until recorded; never guessed.
+    loss: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class DelayNote(Base):

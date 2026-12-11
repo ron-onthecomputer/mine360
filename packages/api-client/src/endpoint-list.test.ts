@@ -18,6 +18,9 @@ function namesInSources(): string[] {
       if (name.includes("${action}")) {
         const actions = name.startsWith("POST /cash-requests") ? CASH_ACTIONS : ["verify", "reject"];
         for (const a of actions) names.add(name.replace("${action}", a));
+      } else if (name.includes("${decision}")) {
+        // additions.md §L: approve or reject a change after release or a closure.
+        for (const d of ["approve", "reject"]) names.add(name.replace("${decision}", d));
       } else names.add(name);
     }
   }

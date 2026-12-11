@@ -17,7 +17,7 @@ import {
   VehicleIcon,
 } from "@mine360/ui";
 import { CircleCheckIcon, HistoryIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { RequirePermission } from "../components";
 import { useMe } from "../session";
 import { NewProfileForm } from "./operating-figures";
@@ -26,13 +26,15 @@ import { ProfileFigures } from "./profile-figures";
 export interface EquipmentDrawerProps {
   equipment: Equipment | null;
   onClose: () => void;
+  /** More of the machine's record below its operating figures (e.g. its hire, ADD-78). */
+  children?: ReactNode;
 }
 
 /**
  * A machine and the history of its operating figures, newest first, in a centred dialog. Versions are never edited in
  * place: a change is a new version (INV-05 keeps released deployments on the version they used).
  */
-export function EquipmentDrawer({ equipment, onClose }: EquipmentDrawerProps) {
+export function EquipmentDrawer({ equipment, onClose, children }: EquipmentDrawerProps) {
   const me = useMe();
   const [adding, setAdding] = useState(false);
   const profiles = useOperatingProfiles(equipment?.id ?? "", { limit: 100 }, { enabled: equipment !== null });
@@ -111,6 +113,7 @@ export function EquipmentDrawer({ equipment, onClose }: EquipmentDrawerProps) {
                   ))}
                 </ol>
               )}
+              {children}
             </div>
           </>
         ) : null}

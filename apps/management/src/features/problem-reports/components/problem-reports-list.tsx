@@ -2,6 +2,7 @@ import { problemMessage, useProblemReports } from "@mine360/api-client";
 import { formatHarare } from "@mine360/domain";
 import { Badge, cn, EmptyState, ErrorState, panelClass, ProblemKindBadge, Skeleton, StoredFileLink, toneClass } from "@mine360/ui";
 import { CircleCheckIcon, MessageSquareWarningIcon, WrenchIcon } from "lucide-react";
+import { ProblemLoss } from "../../shared/components/problem-loss";
 import { ResolveProblem } from "../../shared/components/resolve-problem";
 import { useSectionName } from "../../shared/hooks/use-section-name";
 
@@ -32,6 +33,7 @@ export function ProblemReportsList() {
             {p.lat != null && p.lon != null ? ` · location ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}` : ""}
           </p>
           {p.photo_url ? <StoredFileLink url={p.photo_url} label="Open photo" /> : null}
+          <ProblemLoss report={p} />
           <ResolveProblem report={p} />
         </li>
       ))}

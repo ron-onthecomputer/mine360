@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { BUDGET_CATEGORIES } from "../budget";
-import { CashActionRequest } from "../cash";
+import { CASH_CATEGORIES } from "../budget";
+import { CASH_CHARGE_KINDS, CASH_FULFILMENTS, CashActionRequest } from "../cash";
 import { OperatingRules, UpdateRolePermissionsRequest } from "../people-settings";
 import { CloseShiftRequest, CreateChecklistRequest, CreateInspectionRequest } from "../field-work";
 import {
@@ -186,11 +186,25 @@ export type CloseShiftForm = z.infer<typeof CloseShiftForm>;
 export const StartShiftForm = z.object({ started_at: LocalDateTime });
 export type StartShiftForm = z.infer<typeof StartShiftForm>;
 
-/** #41: a task for one worker ("" = the whole crew). */
-export const CrewTaskForm = z.object({
-  employee_id: z.string(),
-  title: z.string().trim().min(3, "Say what needs doing").max(200, "Keep it under 200 characters"),
-});
+const optionalLocal = z.union([z.literal(""), LocalDateTime]).optional();
+
+/**
+ * #41: a task for one worker ("" = the whole crew). ADD-75: optionally where, on which machine and
+ * from when to when (both times or neither; the server refuses overlapping tasks for one worker).
+ */
+export const CrewTaskForm = z
+  .object({
+    employee_id: z.string(),
+    title: z.string().trim().min(3, "Say what needs doing").max(200, "Keep it under 200 characters"),
+    location: z.string().trim().max(120, "Keep it under 120 characters").optional(),
+    equipment_id: z.string().optional(),
+    starts_at: optionalLocal,
+    ends_at: optionalLocal,
+  })
+  .superRefine((v, ctx) => {
+    if (!!v.starts_at !== !!v.ends_at) ctx.addIssue({ code: "custom", path: [v.starts_at ? "ends_at" : "starts_at"], message: "Give both the start and the finish, or neither" });
+    if (v.starts_at && v.ends_at && v.ends_at <= v.starts_at) ctx.addIssue({ code: "custom", path: ["ends_at"], message: "Must be after the start" });
+  });
 export type CrewTaskForm = z.infer<typeof CrewTaskForm>;
 
 /** #24: a machine, a job, or both, for one worker. */
@@ -206,8 +220,14 @@ export const CashDecisionForm = CashActionRequest.pick({ note: true })
   .extend({
     action: z.enum(["approve", "reject", "release", "acknowledge-shortfall"]),
     note: z.string().trim().max(500, "Keep it under 500 characters"),
+    // ADD-64: paying a direct purchase records the payment reference.
+    reference: z.string().trim().max(120, "Keep it under 120 characters").optional(),
+    direct: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.action === "release" && v.direct && !v.reference) {
+      ctx.addIssue({ code: "custom", path: ["reference"], message: "Enter the payment reference" });
+    }
     if (v.action === "reject" && v.note.length < 3) {
       ctx.addIssue({ code: "custom", path: ["note"], message: "Say why the request is rejected" });
     }
@@ -259,20 +279,100 @@ export type OperatingRulesFormValues = z.output<typeof OperatingRulesForm>;
 export const RolePermissionsForm = UpdateRolePermissionsRequest.pick({ permissions: true });
 export type RolePermissionsForm = z.infer<typeof RolePermissionsForm>;
 
-/** A supervisor's cash request for one of their sections (INV-17: request, approval, release stay apart). */
+const moneyText = z
+  .string()
+  .trim()
+  .regex(/^\d+(\.\d{1,2})?$/, "Enter the amount, e.g. 45.00")
+  .refine((v) => Number(v) > 0, "More than 0");
+
+/** One item on a cash request (ADD-62). */
+const optionalQuantity = z
+  .string()
+  .trim()
+  .regex(/^(\d+(\.\d{1,3})?)?$/, "A number, e.g. 10")
+  .refine((v) => v === "" || Number(v) > 0, "More than 0")
+  .optional();
+
+export const CashLineForm = z.object({
+  description: z.string().trim().min(1, "Say what the item is").max(200, "Keep it under 200 characters"),
+  amount: moneyText,
+  // ADD-65: goods carry a quantity, so deliveries can be partial (empty for services).
+  quantity: optionalQuantity,
+  unit: z.string().trim().max(20, "Keep it short, e.g. pcs, L, bags").optional(),
+});
+/** One known charge on a cash request: transport, delivery, fees or other (ADD-62). */
+export const CashChargeForm = z.object({
+  kind: z.enum(CASH_CHARGE_KINDS, { error: "Choose the charge" }),
+  description: z.string().trim().max(200, "Keep it under 200 characters").optional(),
+  amount: moneyText,
+});
+
+/**
+ * A cash request for a section (INV-17: request, approval, release stay apart). ADD-62: its items
+ * and every known charge; the total is their sum and is what the approval rule assesses.
+ */
 export const CashRequestForm = z.object({
   section_id: z.string().min(1, "Choose the section"),
   // ADD-39: the budget category decides whether it is approved at once (within budget) or waits for the Boss.
-  category: z.enum(BUDGET_CATEGORIES, { error: "Choose what the cash is for" }),
+  category: z.enum(CASH_CATEGORIES, { error: "Choose what the cash is for" }),
   purpose: z.string().trim().min(3, "Say what the cash is for").max(300, "Keep it under 300 characters"),
-  amount: z
-    .string()
-    .trim()
-    .regex(/^\d+(\.\d{1,2})?$/, "Enter the amount, e.g. 45.00")
-    .refine((v) => Number(v) > 0, "More than 0"),
+  supplier: z.string().trim().max(120, "Keep it under 120 characters").optional(),
   currency: Currency,
+  lines: z.array(CashLineForm).min(1, "Add at least one item"),
+  charges: z.array(CashChargeForm),
+  // ADD-64: cash handed to a person, or paid to the supplier (needs the supplier's name).
+  fulfilment: z.enum(CASH_FULFILMENTS),
+}).superRefine((v, ctx) => {
+  if (v.fulfilment === "direct_purchase" && !v.supplier?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["supplier"], message: "Name the supplier to be paid" });
+  }
 });
 export type CashRequestForm = z.infer<typeof CashRequestForm>;
+
+/** ADD-63: a change to a request before release. The reason is required; the change needs fresh approval. */
+export const ReviseCashRequestForm = z.object({
+  purpose: z.string().trim().min(3, "Say what the cash is for").max(300, "Keep it under 300 characters"),
+  supplier: z.string().trim().max(120, "Keep it under 120 characters").optional(),
+  lines: z.array(CashLineForm).min(1, "Add at least one item"),
+  charges: z.array(CashChargeForm),
+  reason: z.string().trim().min(3, "Say why the request changes").max(300, "Keep it under 300 characters"),
+});
+export type ReviseCashRequestForm = z.infer<typeof ReviseCashRequestForm>;
+
+/** ADD-62a: the day's ZWG per USD rate from the RBZ daily sheet. */
+export const ExchangeRateForm = z.object({
+  date: z.iso.date({ error: "Choose the day" }),
+  zwg_per_usd: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,6})?$/, "Enter the rate, e.g. 26.5594")
+    .refine((v) => Number(v) > 0, "More than 0"),
+  source: z.string().trim().min(3, "Say where the rate comes from").max(200, "Keep it under 200 characters"),
+});
+export type ExchangeRateForm = z.infer<typeof ExchangeRateForm>;
+
+/** ADD-65: what arrived on site now, per item (empty = nothing of that item). */
+export const RecordDeliveryForm = z
+  .object({ lines: z.array(z.object({ line_index: z.number().int(), quantity: optionalQuantity })), note: z.string().trim().max(300).optional() })
+  .refine((v) => v.lines.some((l) => l.quantity && Number(l.quantity) > 0), { path: ["lines"], message: "Enter what arrived for at least one item" });
+export type RecordDeliveryForm = z.infer<typeof RecordDeliveryForm>;
+
+const count = z.string().trim().regex(/^\d+(\.\d{1,3})?$/, "A number, 0 or more");
+
+/** ADD-65: the Site manager's check of one delivery: accepted and damaged per item; the rest is short. */
+export const ReceiveDeliveryForm = z.object({
+  lines: z.array(z.object({ line_index: z.number().int(), delivered: z.number(), accepted: count, damaged: count })),
+  note: z.string().trim().max(300).optional(),
+}).superRefine((v, ctx) => {
+  v.lines.forEach((l, i) => {
+    if (Number(l.accepted) + Number(l.damaged) > l.delivered) {
+      ctx.addIssue({ code: "custom", path: ["lines", i, "accepted"], message: `At most ${l.delivered} were delivered` });
+    }
+  });
+  const problem = v.lines.some((l) => Number(l.accepted) + Number(l.damaged) < l.delivered || Number(l.damaged) > 0);
+  if (problem && !v.note?.trim()) ctx.addIssue({ code: "custom", path: ["note"], message: "Say what is damaged or missing" });
+});
+export type ReceiveDeliveryForm = z.infer<typeof ReceiveDeliveryForm>;
 
 const amountText = (message: string) =>
   z

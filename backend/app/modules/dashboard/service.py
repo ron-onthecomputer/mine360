@@ -26,7 +26,7 @@ from app.core.errors import Problem
 from app.core.money import money
 from app.core.scope import assert_section, can_see_section
 from app.modules.cameras.models import Camera, CvObservation
-from app.modules.cash.models import CashEvent, CashRequest, Receipt
+from app.modules.cash.models import CashDelivery, CashEvent, CashRequest, Receipt
 from app.modules.cash.service import balances
 from app.modules.crew.models import CrewAssignment
 from app.modules.deployments.models import Deployment, DeploymentEvent, DeploymentSupport, OutputMeasurement, Pause
@@ -660,6 +660,14 @@ async def dashboard(
             )
         )
     ).scalars()
+    # ADD-65 (CQ-73): deliveries recorded on site and not yet checked by a Site manager.
+    awaiting_receipt = (
+        await session.execute(
+            select(CashRequest.section_id)
+            .join(CashDelivery, CashDelivery.cash_request_id == CashRequest.id)
+            .where(CashRequest.site_id == user.site_id, CashDelivery.received_at.is_(None))
+        )
+    ).scalars()
     supervisor_expected = [d.supervisor_expected_t for d in deployments if d.supervisor_expected_t is not None]
 
     return DashboardSummary(
@@ -705,6 +713,7 @@ async def dashboard(
         cash=cash,
         requests_open=sum(1 for s in shift_requests if scoped(s)),
         problems_open=sum(1 for s in problems if scoped(s)),
+        deliveries_awaiting_receipt=sum(1 for s in awaiting_receipt if scoped(s)),
         open_alerts=await _open_alerts(session, user),
     )
 

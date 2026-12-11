@@ -318,7 +318,6 @@ export function SettingsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Settings"
-        description="Operating rules for the site and what each role may do."
       />
       {settings.isPending ? (
         <Skeleton className="h-96 w-full" aria-label="Loading settings" />
@@ -332,7 +331,7 @@ export function SettingsPage() {
         <>
           {settings.data.updated_at ? (
             <p className="text-sm text-muted-foreground">
-              Last changed by {settings.data.updated_by_name ?? "—"} on{" "}
+              Last changed by {settings.data.updated_by_name || "Not recorded"} on{" "}
               {formatHarare(settings.data.updated_at, "datetime")}
             </p>
           ) : null}

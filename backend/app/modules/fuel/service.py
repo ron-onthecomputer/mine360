@@ -22,6 +22,7 @@ from app.modules.deployments.schemas import EquipmentRef
 from app.modules.equipment.models import Equipment
 from app.modules.equipment.service import current_profile
 from app.modules.estimates import engine
+from app.modules.fuel import pricing
 from app.modules.fuel.models import FuelCount, FuelMovement, FuelReconDay, FuelRequest, FuelTank
 from app.modules.fuel.schemas import (
     CreateFuelCountRequest,
@@ -166,6 +167,9 @@ async def issue_estimate(session: AsyncSession, movement: FuelMovement) -> Issue
 async def movement_out(session: AsyncSession, movement: FuelMovement) -> FuelMovementOut:
     view = movement_view(movement)
     view.issue_estimate = await issue_estimate(session, movement)
+    if movement.kind == "delivery":
+        # additions.md §L (CQ-84): the delivery's prices, oldest first.
+        view.prices = [pricing.price_view(p) for p in (await pricing.prices_of(session, [movement.id]))[movement.id]]
     return view
 
 
@@ -297,6 +301,11 @@ async def create_movement(
     session.add(movement)
     tank.book_balance_l = _round1(tank.book_balance_l + (body.litres if body.kind == "delivery" else -body.litres))
     await session.flush()
+    if body.price is not None:
+        if body.kind != "delivery":
+            raise Problem("VALIDATION_ERROR", "Prices are for deliveries.", [("price", "Only for a delivery")])
+        pricing.add_price(session, user, movement, body.price, now)
+        await session.flush()
     view = await movement_out(session, movement)
     record_audit(
         session, at=now, action=f"fuel.{body.kind}", tenant_id=user.tenant_id, actor_id=user.id, actor_name=user.name,
@@ -489,6 +498,7 @@ def request_view(row: FuelRequest) -> FuelRequestOut:
         decision_note=row.decision_note,
         received=received,
         plan_check=FuelPlanCheck.model_validate(row.plan_check) if row.plan_check else None,
+        money_check=pricing.money_check_view(row.money_check),
     )
 
 
@@ -541,6 +551,9 @@ async def create_request(
         ),
         plan_check=check.model_dump(mode="json"),
     )  # fmt: skip
+    if not check.within:
+        # additions.md §L (CQ-84): beyond the plan the fuel is valued in USD and the approval limits apply.
+        row.money_check = await pricing.money_check(session, user.site_id, body.litres)
     session.add(row)
     litres = _litres_text(body.litres)
     if body.low_fuel:
@@ -555,9 +568,13 @@ async def create_request(
             if check.planned_l is None
             else f"{_litres_text(check.over_l or 0)} L beyond {machine.code}'s plan of {planned} L"
         )
+        value = (row.money_check or {}).get("value")
+        worth = f" Worth USD {value['amount']}." if isinstance(value, dict) else " No complete price recorded."
+        two = " Needs two different executives." if (row.money_check or {}).get("required") == 2 else ""
         await notify(
             session, tenant_id=user.tenant_id, site_id=user.site_id, kind="fuel_beyond_plan", severity="warning",
-            title=f"Fuel to approve: {litres} L for {machine.code}", body=f"{user.name}: {body.reason}. {why}.",
+            title=f"Fuel to approve: {litres} L for {machine.code}",
+            body=f"{user.name}: {body.reason}. {why}.{worth}{two}",
             link="/fuel/requests", recipient_role="boss", now=now,
         )  # fmt: skip
     record_audit(
@@ -599,6 +616,29 @@ async def decide_request(
     note = (body.note or "").strip() or None
     if not approve and note is None:
         raise Problem("VALIDATION_ERROR", "Say why the request is rejected.", [("note", "A reason is required")])
+    if approve and row.money_check is not None:
+        # additions.md §L: above the limit (or with no complete price) two different executives approve.
+        given = list(row.money_check.get("approvals", []))
+        if any(a["by_id"] == user.id for a in given):
+            raise Problem(
+                "APPROVAL_ALREADY_GIVEN", "You approved this request: a different executive gives the second."
+            )
+        given.append({"by_id": user.id, "by_name": user.name, "at": now.isoformat()})
+        row.money_check = {**row.money_check, "approvals": given}
+        if len(given) < int(row.money_check.get("required", 1)):
+            await notify(
+                session, tenant_id=user.tenant_id, site_id=user.site_id, kind="fuel_second_approval_needed",
+                severity="info", title=f"Fuel: second approval needed for {row.equipment_code}",
+                body=f"{_litres_text(row.litres_requested)} L. First approved by {user.name}; a different executive "
+                "must approve.",
+                link="/decisions", recipient_role="boss", now=now,
+            )  # fmt: skip
+            record_audit(
+                session, at=now, action="fuel_request.approval_given", tenant_id=user.tenant_id, actor_id=user.id,
+                actor_name=user.name, app=app, target_type="fuel_request", target_id=row.id,
+            )  # fmt: skip
+            await session.flush()
+            return request_view(row)
     row.state = "approved" if approve else "rejected"
     row.decided_by_id = user.id
     row.decided_by_name = user.name

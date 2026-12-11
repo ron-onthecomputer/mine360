@@ -66,9 +66,9 @@ async def confirm_mine(
 
 @router.get("/shifts/{shift_id}/tasks", response_model=list[CrewTaskOut], summary="Crew tasks (#41)")
 async def list_tasks(
-    shift_id: str, user: TaskReader, session: SessionDep, section_id: str | None = None
+    shift_id: str, user: TaskReader, session: SessionDep, clock: ClockDep, section_id: str | None = None
 ) -> list[CrewTaskOut]:
-    return await service.list_tasks(session, user, shift_id, section_id)
+    return await service.list_tasks(session, user, shift_id, section_id, now=clock.now())
 
 
 @router.post(

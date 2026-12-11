@@ -85,7 +85,7 @@ async def test_tenants_users_and_flags(client: AsyncClient, riverbed: AsyncSessi
     flags = (await client.get("/api/v1/platform/feature-flags", headers=admin.headers)).json()["items"]
 
     assert [(t["id"], t["status"], t["user_count"]) for t in tenants] == [
-        ("ten_riverbed", "active", 17), ("ten_kadoma", "trial", 3),
+        ("ten_riverbed", "active", 19), ("ten_kadoma", "trial", 3),
     ]  # fmt: skip
     assert tenants[0]["sites"] == [{"id": "site_riverbed", "name": "Riverbed"}]
     # No phone numbers or emails for the platform team.

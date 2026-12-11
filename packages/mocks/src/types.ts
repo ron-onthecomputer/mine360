@@ -1,4 +1,16 @@
+import type { MockCleanProduction, MockWashPlantTarget } from "./wash-plant";
+import type { MockCashBookEntry } from "./cash-book";
+import type { MockFuelPrice } from "./fuel-pricing";
+import type { MockHireEntry, MockHireMoney, MockOvertimeTerms } from "./hire";
+import type { MockKitchenItem, MockKitchenMovement, MockMealPlan } from "./kitchen";
+import type { MockPayAdjustment, MockPayPayment, MockPayRun } from "./payroll";
 import type {
+  Money,
+  HireAgreement,
+  SiteLocation,
+  WeatherAssessment,
+  PayTerms,
+  ProblemLoss,
   BudgetLine,
   BudgetPlan,
   OreGrading,
@@ -6,9 +18,11 @@ import type {
   TaskPlanItem,
   TripCount,
   WashPlantRun,
+  WashPlantSettings,
   Attendance,
   Camera,
   CashRequest,
+  ExchangeRate,
   ChatAck,
   ChatMessage,
   Checklist,
@@ -105,6 +119,9 @@ export type MockBudgetPlan = Omit<BudgetPlan, "lines"> & { created_by_id: string
 
 export type AttendanceRow = Omit<Attendance, "employee" | "clock_in" | "clock_out" | "job" | "mismatch"> & { employee_id: string };
 
+/** A crew task as stored; its timing is worked out from the clock on read (ADD-75). */
+export type MockCrewTask = Omit<CrewTask, "timing">;
+
 export type MockDeploymentEvent = DeploymentEvent & { deployment_id: string };
 
 export type MockObservation = CvObservation & { deployment_id: string | null };
@@ -119,6 +136,8 @@ export interface ProblemReportRow extends FieldReportReceipt {
   resolved_by_name?: string;
   resolved_at?: string;
   resolution_note?: string;
+  /** ADD-77: the recorded cause, owner and fix (CQ-75). */
+  loss?: ProblemLoss;
   description: string;
   reported_by_id: string;
   occurred_at: string;
@@ -211,6 +230,24 @@ export interface MockDb {
   /** Earlier days' reconciliation rows (today's rows are computed from the ledger and deployments). */
   fuelReconHistory: FuelReconRow[];
   cashRequests: CashRequest[];
+  /** ADD-65: who recorded each delivery (person id), so a different person confirms receipt (CQ-73). */
+  deliveryRecorders: Record<string, string>;
+  /** ADD-62a: ZWG per USD rates from the RBZ daily sheet (CQ-72). */
+  exchangeRates: ExchangeRate[];
+  /** additions.md §L (CQ-81): refused attempts to split one purchase (kept as evidence). */
+  splitAttempts: { id: string; user_id: string; user_name: string; attempted_at: string; open_request_id: string; amount: Money }[];
+  /** additions.md §L (CQ-82): who asked for each change after release and which executives approved it. */
+  amendmentPeople: Record<string, { requested_by: string; approvers: string[] }>;
+  /** Who proposed each closure, and who raised each supplier obligation (person ids, INV-21). */
+  closureProposers: Record<string, string>;
+  obligationRaisers: Record<string, string>;
+  /** additions.md §L (CQ-83): the site cash book's own lines (opening balance and head-office transfers). */
+  cashBookEntries: MockCashBookEntry[];
+  /** additions.md §L (CQ-84): delivery prices, with who recorded them; fuel request approvers. */
+  fuelPrices: MockFuelPrice[];
+  fuelApprovers: Record<string, string[]>;
+  /** additions.md §L (CQ-86): structured overtime terms per hire agreement. */
+  hireOvertimeTerms: MockOvertimeTerms[];
   /** ADD-38: weekly budget plans; spent and remaining are worked out on read (budget.ts). */
   budgetPlans: MockBudgetPlan[];
   /** Phase 4 of addons-4.md: ore gradings, daily production plans, excavator task plans. */
@@ -221,6 +258,26 @@ export interface MockDb {
   stockpiles: Stockpile[];
   tripCounts: MockTripCount[];
   washPlantRuns: WashPlantRun[];
+  /** additions.md Phase 4 (CQ-74): plant figures, shift targets (ADD-69) and clean production (ADD-70). */
+  washPlantSettings: WashPlantSettings;
+  washPlantTargets: MockWashPlantTarget[];
+  cleanProduction: MockCleanProduction[];
+  /** additions.md Phase 6 (CQ-76): hire agreements, their daily time and the supplier's money (ADD-78). */
+  hireAgreements: HireAgreement[];
+  hireEntries: MockHireEntry[];
+  hireMoney: MockHireMoney[];
+  /** additions.md Phase 7 (CQ-77): kitchen stores and meal plans (ADD-71, ADD-72). */
+  kitchenItems: MockKitchenItem[];
+  kitchenMovements: MockKitchenMovement[];
+  kitchenMealPlans: MockMealPlan[];
+  /** additions.md Phase 8 (CQ-78): pay terms, pay runs (base pay snapshot), adjustments and payments. */
+  payTerms: PayTerms[];
+  payRuns: MockPayRun[];
+  payAdjustments: MockPayAdjustment[];
+  payPayments: MockPayPayment[];
+  /** additions.md Phase 9 (CQ-79): the forecast point and the Site manager's assessments (ADD-79). */
+  siteLocation: SiteLocation;
+  weatherAssessments: WeatherAssessment[];
   /** Section of each cash request's requester, plus who requested (internal). */
   cashRequesters: Record<string, string>;
   materialRecords: MaterialRecord[];
@@ -242,7 +299,8 @@ export interface MockDb {
   shiftHours: ShiftHoursRow[];
   crewAssignments: CrewAssignmentRow[];
   crewListConfirmations: CrewListConfirmationRow[];
-  crewTasks: CrewTask[];
+  /** ADD-75: `timing` is worked out on read (crew.ts taskView). */
+  crewTasks: MockCrewTask[];
   /** ADD-29, ADD-30. */
   costEntries: CostEntry[];
   goldSales: GoldSale[];

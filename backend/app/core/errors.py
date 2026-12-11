@@ -26,6 +26,9 @@ STATUS_BY_CODE: dict[str, int] = {
     "TANK_MISMATCH": 422,
     "ORE_GRADE_REQUIRED": 422,  # ADD-43 (CQ-68)
     "FUEL_BEYOND_PLAN": 422,  # ADD-58 (CQ-71)
+    "APPROVAL_ALREADY_GIVEN": 409,  # ADD-60 (CQ-72)
+    "EXCHANGE_RATE_MISSING": 422,  # ADD-62a (CQ-72)
+    "SPLIT_PURCHASE": 409,  # ADD-62 (CQ-81)
     "SECTION_FORBIDDEN": 403,
     "MEASUREMENT_REQUIRED_OR_REASON": 422,
     "IDEMPOTENCY_KEY_REUSED": 422,
@@ -46,6 +49,9 @@ TITLE_BY_CODE: dict[str, str] = {
     "TANK_MISMATCH": "Tank size does not match the machine register",
     "ORE_GRADE_REQUIRED": "Ore grading needed first",
     "FUEL_BEYOND_PLAN": "Beyond the day's fuel plan",
+    "APPROVAL_ALREADY_GIVEN": "Already approved by you",
+    "EXCHANGE_RATE_MISSING": "Exchange rate not recorded",
+    "SPLIT_PURCHASE": "One purchase is not split",
     "SECTION_FORBIDDEN": "Outside your sections",
     "MEASUREMENT_REQUIRED_OR_REASON": "Measurement or reason required",
     "IDEMPOTENCY_KEY_REUSED": "Idempotency key already used",

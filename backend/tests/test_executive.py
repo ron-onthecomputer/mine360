@@ -87,8 +87,39 @@ async def test_problems_attendance_and_the_decisions_waiting(client: AsyncClient
     assert day["problems"] == [
         {"section": {"id": "sec_north", "name": "North pit"}, "open": 1, "critical_open": 0, "resolved": 0}
     ]
-    assert day["decisions"] == {"budget_lines": 1, "cash_requests": 2, "fuel_requests": 1}
+    assert day["decisions"] == {
+        "budget_lines": 1, "cash_requests": 2, "fuel_requests": 1, "cash_waiting_on_others": 0, "pay_runs": 1,
+    }  # fmt: skip
     assert day["attendance"] == {"present": 6, "late": 1, "absent": 1, "leave": 0}
+
+
+async def test_steps_4_and_5_come_from_losses_hire_kitchen_and_payroll(
+    client: AsyncClient, riverbed: AsyncSession
+) -> None:
+    """additions.md Phase 10 (CQ-80): the same case as packages/mocks/src/executive.test.ts."""
+    boss = await demo_sign_in(client, "boss", app="executive")
+
+    _, day = await get(client, boss, f"/executive/summary?{DAY}")
+
+    losses = day["losses"]
+    assert (losses["downtime_min"], losses["open"], losses["open_without_owner"]) == (0, 1, 0)
+    tyre = losses["items"][0]
+    assert (tyre["equipment_code"], tyre["status"], tyre["owner_name"], tyre["duration_min"]) == (
+        "TT 02", "open", "Farai Ncube", None,
+    )  # fmt: skip
+    assert tyre["cause"] == "Puncture from a sharp rock on the north haul road"
+    hire = day["hire"]
+    # Hire time is recorded for earlier days; the supplier's balance is to date.
+    assert (hire["agreements"], hire["productive_h"], hire["unverified_days"], hire["other_currency"]) == (1, 0, 0, 0)
+    assert (hire["cost_incurred"], hire["balance"]) == (usd("0.00"), usd("160.00"))
+    assert day["kitchen"] == {
+        "meals_planned": 1, "meals_served": 0, "portions_planned": 20, "served": 0, "estimated_cost": usd("76.90"),
+        "unpriced_items": ["Cabbage"], "meals_short": 1, "unusual_waste_meals": 0,
+    }  # fmt: skip
+    assert day["payroll"] == {
+        "runs_waiting": 1, "due": usd("113.07"), "paid": usd("0.00"), "outstanding": usd("113.07"),
+        "employees_without_terms": 4,
+    }  # fmt: skip
 
 
 async def test_only_the_boss_and_a_real_period(client: AsyncClient, riverbed: AsyncSession) -> None:

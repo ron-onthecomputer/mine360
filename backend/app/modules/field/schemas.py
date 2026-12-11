@@ -70,6 +70,26 @@ class FieldReportReceipt(BaseModel):
     received_at: UtcDateTime
 
 
+class ProblemLoss(BaseModel):
+    """ADD-77 (CQ-75): the recorded cause, owner and fix."""
+
+    cause: str
+    affected: str
+    owner: PersonRef
+    corrective_action: str
+    expected_resolution_at: UtcDateTime
+    recorded_by_name: str
+    recorded_at: UtcDateTime
+
+
+class RecordProblemLossRequest(BaseModel):
+    cause: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    affected: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    owner_id: str
+    corrective_action: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    expected_resolution_at: UtcDateTime
+
+
 class ProblemReportOut(BaseModel):
     id: str
     client_id: str
@@ -90,6 +110,9 @@ class ProblemReportOut(BaseModel):
     resolved_by_name: str | None = None
     resolved_at: UtcDateTime | None = None
     resolution_note: str | None = None
+    loss: ProblemLoss | None = None
+    # ADD-77: whole minutes from occurred_at to resolved_at; null while open.
+    duration_min: Annotated[int, Field(ge=0)] | None = None
 
 
 class DelayNoteOut(BaseModel):

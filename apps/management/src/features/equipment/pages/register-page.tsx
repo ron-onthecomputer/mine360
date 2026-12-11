@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { EquipmentDrawer, RegisterEquipmentDialog, RequirePermission, usePermission } from "@mine360/auth";
 import { CarryCapacityDialog } from "../components/carry-capacity-dialog";
+import { HireSection } from "../components/hire-section";
 
 const col = dataTableColumns<Equipment>();
 
@@ -97,7 +98,9 @@ export function RegisterPage() {
         searchLabel="Search machines"
         emptyTitle="No machines in the register"
       />
-      <EquipmentDrawer equipment={selected} onClose={() => open(null)} />
+      <EquipmentDrawer equipment={selected} onClose={() => open(null)}>
+        {selected ? <HireSection equipment={selected} /> : null}
+      </EquipmentDrawer>
     </>
   );
 }

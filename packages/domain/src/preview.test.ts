@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { harareLocalToIso, hoursBetween, isoToHarareLocal } from "./local-time";
-import { planTonnesPreview, releasePreview } from "./preview";
+import { cashTotalPreview, planTonnesPreview, releasePreview } from "./preview";
 
 const ex01 = {
   travel_fuel_l_per_km: 2,
@@ -67,5 +67,12 @@ describe("planTonnesPreview (ADD-52)", () => {
   it("multiplies the planned litres by the baseline, and gives no tonnes without a baseline", () => {
     expect(planTonnesPreview([1500, 500, Number.NaN], 3)).toEqual({ fuel_l: 2000, tonnes: 6000 });
     expect(planTonnesPreview([100], null)).toEqual({ fuel_l: 100, tonnes: null });
+  });
+});
+
+describe("cashTotalPreview (ADD-62)", () => {
+  it("adds items and charges in cents and ignores unreadable rows", () => {
+    expect(cashTotalPreview(["80.00", "20", "0.1", "0.2"])).toBe("100.30");
+    expect(cashTotalPreview(["", "abc", undefined])).toBe("0.00");
   });
 });

@@ -15,7 +15,8 @@ describe("Daily plan", () => {
     revoke("site_manager", "shift.plan");
     renderApp("/production");
     await signIn("manager");
-    expect(await screen.findByRole("link", { name: "Funnel" })).toBeInTheDocument();
+    // ADD-84: the ore day plan sits under Plans; the group bar lists its pages.
+    expect(within(await screen.findByRole("navigation", { name: "Plans pages" })).getByRole("link", { name: "Ore day plan" })).toBeInTheDocument();
     const grading = await section("Ore grading");
     const north = within(grading).getByRole("cell", { name: "North pit (block B)" }).closest("tr") as HTMLElement;
     expect(north).toHaveTextContent("High grade");

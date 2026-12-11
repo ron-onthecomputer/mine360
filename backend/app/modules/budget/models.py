@@ -11,7 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-BUDGET_CATEGORIES = ("fuel", "food", "parts", "ppe", "transport", "other")
+# additions.md §L: "salaries" is paid by pay runs, never by a cash request.
+BUDGET_CATEGORIES = ("fuel", "food", "parts", "ppe", "transport", "other", "salaries")
 LINE_STATES = ("pending", "approved", "rejected")
 
 

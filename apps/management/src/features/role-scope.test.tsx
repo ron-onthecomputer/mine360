@@ -298,13 +298,72 @@ describe("Cash and fuel by machine (addons.md Phase 3)", () => {
     await user.click(within(form).getByRole("button", { name: "Request cash" }));
     expect(await within(form).findByText("Choose what the cash is for")).toBeInTheDocument();
     await user.selectOptions(within(form).getByLabelText("Budget category"), "food");
-    await user.type(within(form).getByLabelText("Amount"), "45.00");
     await user.type(within(form).getByLabelText("What is the cash for?"), "Drinking water for the crew");
+    // ADD-62: items and every known charge; the total is their sum (shown as a Preview).
+    await user.type(within(form).getByLabelText("Item 1"), "Water (20 L x 6)");
+    await user.type(within(form).getByLabelText("Amount (USD)"), "40.00");
+    await user.click(within(form).getByRole("button", { name: "Add a charge" }));
+    await user.type(within(form).getAllByLabelText("Amount (USD)")[1] as HTMLElement, "5.00");
+    expect(within(form).getByTestId("cash-total")).toHaveTextContent("45.00 USD");
     await user.click(within(form).getByRole("button", { name: "Request cash" }));
     await waitFor(() =>
-      expect(mockApi.runtime.db().cashRequests.at(-1)).toMatchObject({ purpose: "Drinking water for the crew", category: "food", state: "approved", budget_check: { within: true } }),
+      expect(mockApi.runtime.db().cashRequests.at(-1)).toMatchObject({
+        purpose: "Drinking water for the crew", category: "food", state: "approved", budget_check: { within: true },
+        amount: { amount: "45.00", currency: "USD" }, charges: [{ kind: "transport", amount: { amount: "5.00", currency: "USD" } }],
+      }),
     );
     expect(await screen.findByText("Approved at once: within this week's budget.")).toBeInTheDocument();
+  });
+
+  it("lets a Site manager confirm a delivery someone else recorded, with damaged and short items noted (ADD-65)", async () => {
+    const db = mockApi.runtime.db();
+    const request = db.cashRequests.find((c) => c.id === "cr_north_busfare");
+    if (!request) throw new Error("seed changed");
+    const usd = (amount: string) => ({ amount, currency: "USD" as const });
+    request.lines = [{ description: "Fuel filter", amount: usd("25.00"), quantity: 2, unit: "pcs" }];
+    request.deliveries = [{ id: "dl_test", delivered_by_name: "Nyasha Gumbo", delivered_at: new Date().toISOString(), note: null, lines: [{ line_index: 0, quantity: 2 }], received: null }];
+    request.delivery_status = "awaiting_receipt";
+    db.deliveryRecorders.dl_test = "usr_nyasha";
+    renderApp("/cash?filter=awaiting_receipt");
+    const user = await signIn("manager");
+    const card = await screen.findByRole("listitem", { name: /Cash request: Bus fare/ });
+    const goods = within(card).getByRole("region", { name: "Deliveries" });
+    expect(goods).toHaveTextContent("Delivered — awaiting receipt");
+    await user.click(within(goods).getByRole("button", { name: "Confirm received" }));
+    const form = within(goods).getByRole("form", { name: /Confirm what was received/ });
+    const accepted = within(form).getByLabelText("Accepted");
+    await user.clear(accepted);
+    await user.type(accepted, "1");
+    await user.click(within(form).getByRole("button", { name: "Confirm received" }));
+    expect(await within(form).findByText("Say what is damaged or missing")).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/^Note/), "One filter missing from the box");
+    await user.click(within(form).getByRole("button", { name: "Confirm received" }));
+    await waitFor(() =>
+      expect(mockApi.runtime.db().cashRequests.find((c) => c.id === "cr_north_busfare")?.deliveries?.[0]?.received).toMatchObject({
+        received_by_name: "Tatenda Moyo", lines: [{ line_index: 0, accepted: 1, damaged: 0, short: 1 }],
+      }),
+    );
+    expect(mockApi.runtime.db().cashRequests.find((c) => c.id === "cr_north_busfare")?.delivery_status).toBe("partly_received");
+  });
+
+  it("shows who must approve and changes a request into a new version that needs fresh approval (ADD-60, ADD-63)", async () => {
+    renderApp("/cash?request=cr_north_diesel");
+    const user = await signIn("manager");
+    const card = await screen.findByRole("listitem", { name: /Cash request: Diesel from the Bindura depot/ });
+    expect(within(card).getByTestId("approval-progress")).toHaveTextContent("0 of 2 approvals");
+    expect(within(card).getByRole("region", { name: "Approval" })).toHaveTextContent("Two different executives");
+    await user.click(within(card).getByRole("button", { name: "Change request" }));
+    const form = within(card).getByRole("form", { name: /^Change Diesel/ });
+    await user.click(within(form).getByRole("button", { name: "Save the change" }));
+    expect(await within(form).findByText("Say why the request changes")).toBeInTheDocument();
+    const amount = within(form).getByLabelText("Amount (USD)");
+    await user.clear(amount);
+    await user.type(amount, "2600.00");
+    await user.type(within(form).getByLabelText("Why does the request change?"), "Depot price went up");
+    await user.click(within(form).getByRole("button", { name: "Save the change" }));
+    await waitFor(() => expect(mockApi.runtime.db().cashRequests.find((c) => c.id === "cr_north_diesel")).toMatchObject({ version: 2, amount: { amount: "2600.00", currency: "USD" } }));
+    await user.click(await within(card).findByText(/Activity history/));
+    expect(within(card).getByRole("list", { name: "Activity history" })).toHaveTextContent("amount: 2500.00 USD → 2600.00 USD");
   });
 
   it("shows each machine's fuel today with issued, received and field-recorded apart (ADD-27)", async () => {

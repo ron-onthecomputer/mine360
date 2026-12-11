@@ -35,17 +35,18 @@ describe("Overview command dashboard (docs/role-scope.md §1.1)", () => {
     expect(within(output).getByRole("region", { name: "Expected output" })).toBeInTheDocument();
     expect(within(output).getByRole("region", { name: "Camera estimate" })).toBeInTheDocument();
     expect(within(within(output).getByRole("region", { name: "Measured output" })).getByText(/520\s?t/)).toBeInTheDocument();
-    const machines = screen.getByRole("region", { name: "Machines by state" });
+    const machines = screen.getByRole("region", { name: "Machines" });
     const needing = within(machines).getByRole("list", { name: "Machines needing attention" });
-    expect(within(needing).getByText("TT 02").closest("li")).toHaveTextContent("tyre");
+    // The reason is on hover (title); the card stays compact.
+    expect(within(needing).getByText("TT 02").closest("li")).toHaveAttribute("title", expect.stringContaining("tyre"));
     expect(within(machines).getAllByText("Broken down").length).toBeGreaterThan(0);
-    expect(screen.getByRole("region", { name: "Cameras and cycles" })).toHaveTextContent("Simulated – pilot pending"); // INV-25
+    expect(screen.getByRole("region", { name: "Cameras and GPS" })).toHaveTextContent("Simulated – pilot pending"); // INV-25
   });
 
   it("forecasts for the hours the PM picks, and only as an estimate with its reasons (SCP-03, INV-15)", async () => {
     renderApp("/");
     const user = await signIn("manager");
-    const card = await screen.findByRole("region", { name: "Output forecast" });
+    const card = await screen.findByRole("region", { name: "Output today" });
     await user.selectOptions(within(card).getByLabelText("Forecast for the next (h)"), "2");
     const figure = await within(card).findByRole("region", { name: "Forecast for 2 h" });
     expect(within(figure).getByText("Forecast · Estimate")).toBeInTheDocument();
@@ -177,6 +178,13 @@ describe("People (PM: attendance and performance)", () => {
     await signIn("manager");
     const attendance = await screen.findByRole("table", { name: /Today's attendance/ });
     expect(await within(attendance).findByText("Rumbidzai Nyathi")).toBeInTheDocument();
+    // ADD-84: team performance moved to Reports.
+    expect(screen.getByRole("link", { name: "Reports › Team performance" })).toHaveAttribute("href", "/reports/team");
+  });
+
+  it("shows each employee's figures in Reports › Team performance, estimates and measurements apart", async () => {
+    renderApp("/reports/team");
+    await signIn("manager");
     const perf = await screen.findByRole("table", { name: /Employee performance/ });
     const row = (await within(perf).findByText("Tinashe Dube")).closest("tr") as HTMLElement;
     expect(row).toHaveTextContent(/552\s?t \(230 cycles\)/);

@@ -1,11 +1,11 @@
-import { harareToday } from "@mine360/domain";
+import { formatHarare, harareToday } from "@mine360/domain";
 import { EmptyState, ErrorState, Skeleton, StatusBadge, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@mine360/ui";
 import { CalendarXIcon } from "lucide-react";
 import { Link } from "react-router";
 import { DepartureGap } from "../../shared/components/departure-gap";
 import { useDayDeployments } from "../../shared/hooks/use-day-deployments";
 
-/** Today's deployments with the release → departure gap and every departure source. */
+/** Work happening now (ADD-82): each machine, its operator, scheduled hours, status and the release → departure gap with every departure source. */
 export function TodaysDeployments() {
   const today = harareToday();
   const { rows, shift, isPending, error, refetch, sectionName } = useDayDeployments(today, { withEstimates: false });
@@ -15,12 +15,13 @@ export function TodaysDeployments() {
   return (
     <div className="overflow-x-auto">
       <Table>
-        <TableCaption className="sr-only">Today's deployments with release and departure</TableCaption>
+        <TableCaption className="sr-only">Machines at work today: operator, section, scheduled hours, status and release to departure</TableCaption>
         <TableHeader>
           <TableRow>
             <TableHead>Machine</TableHead>
             <TableHead>Operator</TableHead>
             <TableHead>Section</TableHead>
+            <TableHead>Scheduled</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Release → departure</TableHead>
           </TableRow>
@@ -35,6 +36,9 @@ export function TodaysDeployments() {
               </TableCell>
               <TableCell>{d.operator.name}</TableCell>
               <TableCell>{sectionName(d.section_id)}</TableCell>
+              <TableCell className="tabular whitespace-nowrap">
+                {formatHarare(d.planned_start_at, "time")}–{formatHarare(d.planned_finish_at, "time")}
+              </TableCell>
               <TableCell>
                 <StatusBadge status={d.status} />
               </TableCell>

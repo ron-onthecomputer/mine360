@@ -30,6 +30,7 @@ from app.modules.field.schemas import (
     InspectionOut,
     MyDay,
     ProblemReportOut,
+    RecordProblemLossRequest,
     ResolveProblemReportRequest,
     ShiftCloseCheck,
     ShiftClosureOut,
@@ -127,6 +128,17 @@ async def acknowledge_problem_report(
 ) -> ProblemReportOut:  # fmt: skip
     result = await service.acknowledge_problem_report(
         session, user, report_id, url_for, now=clock.now(), app=client_app(request)
+    )
+    return await idem.commit(session, result)
+
+
+@router.post("/problem-reports/{report_id}/loss", response_model=ProblemReportOut, summary="Cause, owner and fix")
+async def record_problem_loss(
+    report_id: str, body: RecordProblemLossRequest, request: Request, user: Resolver, session: SessionDep,
+    clock: ClockDep, url_for: UrlForDep, idem: IdempotencyDep,
+) -> ProblemReportOut:  # fmt: skip
+    result = await service.record_problem_loss(
+        session, user, report_id, body, url_for, now=clock.now(), app=client_app(request)
     )
     return await idem.commit(session, result)
 

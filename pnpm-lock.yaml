@@ -415,6 +415,9 @@ importers:
       '@mine360/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@mine360/map':
+        specifier: workspace:*
+        version: link:../../packages/map
       '@mine360/mocks':
         specifier: workspace:*
         version: link:../../packages/mocks

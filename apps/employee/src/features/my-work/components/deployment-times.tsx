@@ -13,6 +13,7 @@ const LABELS: Record<DeploymentEvent["kind"], string> = {
   finished: "Finished",
   returned: "Returned",
   cancelled: "Cancelled",
+  operator_changed: "Operator changed",
 };
 
 /**

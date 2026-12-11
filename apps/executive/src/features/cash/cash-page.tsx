@@ -27,6 +27,7 @@ import {
 import { BanknoteIcon, ReceiptIcon, TriangleAlertIcon } from "lucide-react";
 import { PeriodSwitch } from "../shared/period-switch";
 import { usePeriod } from "../shared/period";
+import { SuppliersOwe } from "./suppliers-owe";
 
 /** INV-17: each state of a cash request in words. */
 const STATE_LABELS: Record<CashRequest["state"], string> = {
@@ -280,6 +281,7 @@ export function CashPage() {
           </ul>
         )}
       </section>
+      <SuppliersOwe />
     </div>
   );
 }

@@ -12,7 +12,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   boss: [
     "overview.view", "map.view", "shift.view", "equipment.view", "deployment.view", "attendance.view",
     "camera.view", "fuel.view", "fuel.request.decide", "cash.view", "cash.approve", "budget.approve", "production.view", "correction.decide",
-    "people.view", "report.view", "report.export", "chat.use", "executive.view"],
+    "people.view", "report.view", "report.export", "chat.use", "executive.view", "pay.approve"],
   // ADD-37 (CQ-65): the Site manager does what the Project Manager and the section supervisor did,
   // site-wide. A requester still never decides their own request (INV-21); crew requests go
   // straight to the Site manager, so there is no escalation step (request.escalate) any more.
@@ -25,14 +25,17 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "production.view", "production.record", "correction.request", "correction.decide", "field_report.create",
     "people.view", "report.view", "report.export", "settings.manage", "request.create", "request.decide",
     "inspection.record", "problem.resolve", "user.manage", "chat.use", "task.assign", "cost.record",
-    "income.record"],
+    "income.record", "delivery.record", "delivery.receive", "kitchen.manage", "pay.manage"],
   employee: [
     "deployment.view", "clock.self", "cash.view", "cash.request", "receipt.upload", "correction.request",
     "field_report.create", "request.create", "checklist.self", "chat.use"],
-  storekeeper: ["equipment.view", "deployment.view", "fuel.view", "fuel.issue", "fuel.count", "field_report.create", "chat.use"],
-  cashier: ["cash.view", "cash.release", "receipt.verify", "report.view", "chat.use"],
+  storekeeper: ["equipment.view", "deployment.view", "fuel.view", "fuel.issue", "fuel.count", "field_report.create", "chat.use", "kitchen.stores"],
+  // additions.md §L: the cashier also sees Fuel, to verify diesel prices against their documents (CQ-84).
+  cashier: ["fuel.view", "cash.view", "cash.release", "receipt.verify", "delivery.record", "report.view", "chat.use", "pay.pay"],
   // ADD-49: the gate guard only counts tipper trips per stockpile.
   guard: ["trip.count"],
+  // additions.md §L (CQ-85): the cook plans meal needs, confirms what reaches the kitchen and records use.
+  cook: ["kitchen.cook", "chat.use"],
   platform_admin: [
     "camera.view", "platform.health", "platform.devices", "platform.tenants", "platform.audit", "platform.flags",
   ],

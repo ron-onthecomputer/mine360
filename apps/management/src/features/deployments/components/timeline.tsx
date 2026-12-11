@@ -51,6 +51,9 @@ function measurementText(m: Record<string, unknown>): string {
 function details(e: DeploymentEvent): string[] {
   const p = e.payload;
   const out: string[] = [];
+  // ADD-76: who handed over to whom; the original operator stays on the record.
+  const name = (v: unknown) => (v && typeof v === "object" && "name" in v && typeof v.name === "string" ? v.name : null);
+  if (e.kind === "operator_changed" && name(p.from) && name(p.to)) out.push(`${name(p.from)} handed over to ${name(p.to)}`);
   if (typeof p.litres === "number") out.push(formatQty(p.litres, "L") ?? "");
   if (typeof p.reason === "string") out.push(`Reason: ${p.reason}`);
   if (typeof p.engine_running === "boolean") out.push(p.engine_running ? "Engine still running" : "Engine switched off");

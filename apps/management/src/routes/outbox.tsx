@@ -5,7 +5,7 @@ import { PageHeader } from "@mine360/ui";
 export function Component() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Outbox" description="Problem reports and delay notes saved on this phone. They send by themselves when there is a connection." />
+      <PageHeader title="Outbox" />
       <OutboxList title="Saved on this phone" />
     </div>
   );

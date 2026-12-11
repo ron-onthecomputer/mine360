@@ -261,12 +261,13 @@ describe("Deployment detail", () => {
 
   it("runs the whole lifecycle with only the valid actions offered", async () => {
     const { user } = await releaseAndOpen();
-    expect(actionNames()).toEqual(["Depart", "Cancel release"]);
+    // ADD-76: "Change operator" is offered while the machine is out, never once it has finished.
+    expect(actionNames()).toEqual(["Depart", "Cancel release", "Change operator"]);
 
     await doAction(user, "Depart");
-    await waitFor(() => expect(actionNames()).toEqual(["Start work", "Fuel added"]));
+    await waitFor(() => expect(actionNames()).toEqual(["Start work", "Fuel added", "Change operator"]));
     await doAction(user, "Start work");
-    await waitFor(() => expect(actionNames()).toEqual(["Pause", "Fuel added", "Finish"]));
+    await waitFor(() => expect(actionNames()).toEqual(["Pause", "Fuel added", "Finish", "Change operator"]));
 
     // Pause needs a reason and the engine question (INV-12).
     await user.click(within(actions()).getByRole("button", { name: "Pause" }));
@@ -277,7 +278,7 @@ describe("Deployment detail", () => {
     await user.type(within(dialog).getByLabelText("Reason for the pause"), "Waiting for trucks");
     await user.click(within(dialog).getByRole("radio", { name: "Yes, running" }));
     await user.click(within(dialog).getByRole("button", { name: "Record pause" }));
-    await waitFor(() => expect(actionNames()).toEqual(["Resume", "Fuel added"]));
+    await waitFor(() => expect(actionNames()).toEqual(["Resume", "Fuel added", "Change operator"]));
 
     await doAction(user, "Resume");
     await doAction(user, "Fuel added", async (d) => {

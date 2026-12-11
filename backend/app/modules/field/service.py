@@ -55,8 +55,10 @@ from app.modules.field.schemas import (
     InspectionItemOut,
     InspectionOut,
     MyDay,
+    ProblemLoss,
     ProblemReportOut,
     Progress,
+    RecordProblemLossRequest,
     RequestChanges,
     RequestContent,
     ResolveProblemReportRequest,
@@ -283,8 +285,16 @@ def problem_view(row: ProblemReport, codes: dict[str, str], url_for: UrlFor) -> 
         photo_url=url_for(row.photo_key) if row.photo_key else None, status=row.status,
         acknowledged_by_name=row.acknowledged_by_name, acknowledged_at=row.acknowledged_at,
         resolved_by_name=row.resolved_by_name, resolved_at=row.resolved_at,
-        resolution_note=row.resolution_note,
+        resolution_note=row.resolution_note, loss=ProblemLoss.model_validate(row.loss) if row.loss else None,
+        duration_min=_duration_min(row),
     )  # fmt: skip
+
+
+def _duration_min(row: ProblemReport) -> int | None:
+    """ADD-77: whole minutes from when it happened to when it was resolved; null while open."""
+    if row.resolved_at is None:
+        return None
+    return max(0, int((row.resolved_at - row.occurred_at).total_seconds() // 60))
 
 
 async def list_problem_reports(
@@ -340,6 +350,47 @@ async def acknowledge_problem_report(
             actor_name=user.name, app=app, target_type="problem_report", target_id=row.id,
         )  # fmt: skip
         await session.flush()
+    return problem_view(row, await _equipment_codes(session, [row.equipment_id]), url_for)
+
+
+async def record_problem_loss(
+    session: AsyncSession, user: AuthUser, report_id: str, body: RecordProblemLossRequest, url_for: UrlFor, *,
+    now: datetime, app: str | None,
+) -> ProblemReportOut:  # fmt: skip
+    """ADD-77: the recorded cause, what it affected, who owns the fix and by when. Recording again
+    replaces it; the server fills in nothing (causes and owners are never guessed)."""
+    row = (
+        await session.execute(
+            select(ProblemReport)
+            .where(ProblemReport.id == report_id, ProblemReport.site_id == user.site_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise not_found("Problem report")
+    if row.section_id:
+        assert_section(user, row.section_id)
+    owner = await session.get(User, body.owner_id)
+    if owner is None or owner.site_id != user.site_id or owner.deleted_at is not None:
+        raise Problem("VALIDATION_ERROR", "No such person.", [("owner_id", "No such person")])
+    if body.expected_resolution_at < row.occurred_at:
+        raise Problem(
+            "VALIDATION_ERROR",
+            "Cannot be resolved before it happened.",
+            [("expected_resolution_at", "Cannot be before the problem")],
+        )
+    before = row.loss
+    row.loss = {
+        "cause": body.cause, "affected": body.affected, "owner": {"id": owner.id, "name": owner.name},
+        "corrective_action": body.corrective_action,
+        "expected_resolution_at": body.expected_resolution_at.isoformat(), "recorded_by_name": user.name,
+        "recorded_at": now.isoformat(),
+    }  # fmt: skip
+    record_audit(
+        session, at=now, action="problem_report.loss", tenant_id=user.tenant_id, actor_id=user.id,
+        actor_name=user.name, app=app, target_type="problem_report", target_id=row.id, before=before, after=row.loss,
+    )  # fmt: skip
+    await session.flush()
     return problem_view(row, await _equipment_codes(session, [row.equipment_id]), url_for)
 
 
@@ -897,8 +948,8 @@ async def my_day(session: AsyncSession, user: AuthUser, now: datetime) -> MyDay:
         )
     tasks += [
         Task(
-            key=f"task_{t.id}", label=t.title, done=t.done_at is not None, id=t.id, assigned_by_name=t.created_by_name,
-            done_at=t.done_at, done_by_name=t.done_by_name,
+            key=f"task_{t.id}", label=crew.task_label(t), done=t.done_at is not None, id=t.id,
+            assigned_by_name=t.created_by_name, done_at=t.done_at, done_by_name=t.done_by_name,
         )
         for t in crew_tasks
     ]  # fmt: skip

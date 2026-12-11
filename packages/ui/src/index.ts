@@ -41,6 +41,7 @@ export { ActionDialog, type ActionDialogProps } from "./components/action-dialog
 export * from "./components/form-row";
 export * from "./components/stored-file-link";
 export * from "./components/operations";
+export * from "./components/problem-loss";
 export * from "./components/role-badge";
 export { isLeader, POSITION_LABELS } from "./lib/positions";
 export { initialsOf } from "./lib/initials";
@@ -81,3 +82,9 @@ export {
   type ThemePreference,
 } from "./theme/theme-context";
 export { RouteError, type RouteErrorProps } from "./components/route-error";
+export { FivePlans, PlanCard, PlanStatusBadge, type FivePlansProps, type PlanCardProps, type PlanStatus } from "./components/plans";
+export { RolesAndDutiesHelp } from "./components/help";
+export { activeNavItem, groupForPath, pathMatches, sidebarFromGroups, type GroupPage, type NavGroup } from "./components/shell/nav-groups";
+export { DashboardStep } from "./components/stat/dashboard-step";
+export { CashActivityHistory, CashApprovalPanel } from "./components/cash-approval";
+export { DowntimeNote, FuelMoneyCheckNote } from "./components/money-checks";

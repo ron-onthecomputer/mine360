@@ -10,7 +10,7 @@ const { api, call, clock, login, server } = useMockApi();
 describe("demo login", () => {
   it("signs in one user per role with password demo and a JWT-shaped token", async () => {
     const roles = [];
-    for (const alias of ["boss", "manager", "farai", "employee", "storekeeper", "cashier", "guard", "admin"]) {
+    for (const alias of ["boss", "manager", "farai", "employee", "storekeeper", "cashier", "guard", "cook", "admin"]) {
       const res = await call("POST", "/auth/login", { body: { phone_or_email: alias, password: "demo" } });
       const body = LoginResponse.parse(res.body);
       expect(body.access_token.split(".")).toHaveLength(3);

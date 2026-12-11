@@ -30,7 +30,7 @@ function Editor({ rules }: { rules: SafetyRules }) {
       </FormRow>
       <p className="text-sm text-muted-foreground">
         Version {rules.version}
-        {rules.updated_at ? ` · changed by ${rules.updated_by_name ?? "—"} on ${formatHarare(rules.updated_at, "datetime")}` : ""}. Saving makes a new version
+        {rules.updated_at ? ` · changed by ${rules.updated_by_name || "Not recorded"} on ${formatHarare(rules.updated_at, "datetime")}` : ""}. Saving makes a new version
         that every employee confirms on their Today screen.
       </p>
       {message ? (

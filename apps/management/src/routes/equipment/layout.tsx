@@ -12,7 +12,7 @@ const TABS = [
 export function Component() {
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Equipment" description="The machine register, allocations, shift work and equipment reports." />
+      <PageHeader title="Equipment" />
       <SubNav label="Equipment sections" items={TABS} />
       <Outlet />
     </div>

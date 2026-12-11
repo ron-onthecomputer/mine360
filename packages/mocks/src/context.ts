@@ -24,7 +24,7 @@ export interface PersistedState {
 }
 
 // 9: accounts and chat. 8: safety rules. 7: shift kinds, hours and targets. 6: request escalation, photos and delay notes. 5: platform admin data (tenants, users, flags), scenarios and the camera script.
-const STATE_VERSION = 16; // 12: manager clock-in (ADD-40) and budget plans (ADD-38); 13: production plan (Phase 4); 15: fuel within the plan (CQ-71); 16: a week of history (Executive trends)
+const STATE_VERSION = 22; // 22: additions.md §L (limits, after release, cash book, fuel prices, cook, overtime); 21: payroll (CQ-78) and weather (CQ-79); 20: kitchen (CQ-77); 19: timed tasks, operator change, losses (CQ-75) and hire agreements (CQ-76); 18: wash plant targets and clean production (CQ-74); 17: cash approvals and exchange rates (CQ-72); 12: manager clock-in (ADD-40) and budget plans (ADD-38); 13: production plan (Phase 4); 15: fuel within the plan (CQ-71); 16: a week of history (Executive trends)
 
 function seedFor(clock: Clock, scenario: MockScenario): MockDb {
   const db = createSeed(clock);

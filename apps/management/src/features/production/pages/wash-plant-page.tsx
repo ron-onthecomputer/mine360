@@ -28,13 +28,14 @@ import {
   toast,
 } from "@mine360/ui";
 import { FactoryIcon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { DayPicker } from "../../shared/components/day-picker";
 import { useActionSubmit } from "../../shared/hooks/use-action-submit";
 import { useDayParam } from "../../shared/hooks/use-day-param";
 import { addDays } from "../../shared/lib/dates";
 import { GradeBadge } from "../components/ore-grading";
+import { WashPlantTargets } from "../components/wash-plant-targets";
 
 const MISSING_FIELDS = ["tonnes_fed", "hours_run", "gold_g"] as const;
 
@@ -54,6 +55,11 @@ function RunForm({ date, onDone }: { date: string; onDone: () => void }) {
   const mutation = useCreateWashPlantRunMutation();
   const action = useActionSubmit({ setError: form.setError, fields: ["source_pile_id", ...MISSING_FIELDS, "missing_reason", "note"] });
   const num = (name: (typeof MISSING_FIELDS)[number]) => form.register(name, { valueAsNumber: true });
+  // The piles may arrive after the form opens: choose the first one then, never submit an empty pile.
+  const firstPile = piles[0]?.id;
+  useEffect(() => {
+    if (firstPile && !form.getValues("source_pile_id")) form.setValue("source_pile_id", firstPile);
+  }, [firstPile, form]);
 
   const onSubmit = form.handleSubmit(async (v) => {
     const measured = (n: number) => (Number.isNaN(n) ? undefined : n);
@@ -75,6 +81,11 @@ function RunForm({ date, onDone }: { date: string; onDone: () => void }) {
 
   return (
     <form noValidate onSubmit={onSubmit} aria-label="Record a wash plant entry" className={panelClass("card", "flex flex-col gap-4")}>
+      {/* ADD-88: opening this form creates nothing; the entry exists only after "Save entry". */}
+      <p className="text-sm">
+        Saving creates the wash plant entry for <span className="font-semibold">{date}</span>: the source pile, tonnes fed, hours run and gold recovered.
+        Nothing is saved until you press <span className="font-semibold">Save entry</span>.
+      </p>
       <p className="text-sm text-muted-foreground">Leave a value empty if it was not measured and say why. 0 is a real measurement.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormRow id="wp-pile" label="Source pile" error={errors.source_pile_id?.message}>
@@ -131,9 +142,10 @@ export function WashPlantPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Wash plant"
-        description="What was fed from which pile, how long the plant ran and the gold recovered. The week up to the chosen day."
         actions={<DayPicker date={date} onChange={setDate} />}
       />
+      <WashPlantTargets date={date} />
+      <h2 className="text-lg font-semibold">Plant runs</h2>
       {canRecord && date <= harareToday() ? (
         recording ? (
           <RunForm date={date} onDone={() => setRecording(false)} />

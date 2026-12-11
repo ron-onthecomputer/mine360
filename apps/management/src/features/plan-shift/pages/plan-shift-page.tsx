@@ -168,7 +168,6 @@ export function PlanShiftPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Plan a shift"
-        description="Plan shifts with their planned hours. On the day, record when the shift actually starts and ends. Targets are set in Project control."
       />
       {sectionIds.length === 0 ? <EmptyState title="You have no sections" /> : <PlanForm sectionIds={sectionIds} sectionName={sectionName} />}
       <section aria-labelledby="upcoming-title" className="flex flex-col gap-3">

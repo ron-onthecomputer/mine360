@@ -14,7 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.budget.models import BudgetLine, BudgetPlan
 from app.modules.budget.service import period_label
-from app.modules.cash.models import CashEvent, CashRequest, Receipt
+from app.modules.cash import approvals
+from app.modules.cash.models import CashEvent, CashRequest, ExchangeRate, Receipt
 from app.modules.corrections.models import Correction
 from app.modules.crew.models import CrewAssignment, CrewListConfirmation, CrewTask
 from app.modules.field.models import (
@@ -26,7 +27,8 @@ from app.modules.field.models import (
 )
 from app.modules.field.schemas import PRESTART_ITEMS, START_OF_SHIFT_ITEMS
 from app.modules.finance.models import CostEntry, GoldSale
-from app.modules.fuel.models import FuelMovement, FuelReconDay, FuelRequest, FuelTank
+from app.modules.fuel import pricing
+from app.modules.fuel.models import FuelMovement, FuelPrice, FuelReconDay, FuelRequest, FuelTank
 from app.modules.notifications.models import Notification
 from app.modules.production.models import MaterialRecord
 from app.seed.history import HISTORY_DAYS, HISTORY_OUTPUT, history_issued_litres
@@ -50,7 +52,7 @@ EQUIPMENT_IDS = {
 PEOPLE = {
     "Farai Ncube": "usr_farai", "Blessing Zulu": "usr_blessing", "Tatenda Moyo": "usr_tatenda",
     "Nyasha Gumbo": "usr_nyasha", "Tinashe Dube": "usr_tinashe", "Chipo Sibanda": "usr_chipo",
-    "Simba Mutasa": "usr_simba", "System": "system",
+    "Simba Mutasa": "usr_simba", "Ruvimbo Sithole": "usr_ruvimbo", "System": "system",
 }  # fmt: skip
 
 
@@ -84,6 +86,13 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
                 (f"fm_h{days}_{slug}", "issue", litres, clock.days_ago(days, times[i]), machine, None,
                  f"Issue slip {900 + days * 10 + i}")
             )  # fmt: skip
+    # additions.md §L (CQ-84): the stock in the tank before the week's delivery came in an earlier delivery,
+    # so every litre has a supplier price (oldest delivery first).
+    history = sum(litres for _, kind, litres, at, *_ in movements if kind == "issue" and at < y("18:00"))
+    movements.insert(
+        0, ("fm_delivery_open", "delivery", 2000 + history, clock.days_ago(10, "09:00"), None, None,
+            "Delivery note DN-87120"),
+    )  # fmt: skip
     session.add_all(
         [
             FuelTank(
@@ -106,6 +115,25 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
                 created_at=at,
             )
         )  # fmt: skip
+    await session.flush()
+    # The Fuel Controller recorded each delivery's invoice price; the cashier verified the older one.
+    session.add_all(
+        [
+            FuelPrice(
+                id="fp_open", tenant_id=TENANT, site_id=SITE, movement_id="fm_delivery_open", kind="invoice",
+                supplier="Zuva Petroleum", reference="ZP-5371", document_date=clock.today - timedelta(days=10),
+                usd_per_l=Decimal("1.52"), recorded_by_id="usr_chipo", recorded_by_name="Chipo Sibanda",
+                recorded_at=clock.days_ago(10, "11:00"), verified_by_id="usr_nyasha", verified_by_name="Nyasha Gumbo",
+                verified_at=clock.days_ago(9, "09:00"),
+            ),
+            FuelPrice(
+                id="fp_week", tenant_id=TENANT, site_id=SITE, movement_id="fm_delivery", kind="invoice",
+                supplier="Zuva Petroleum", reference="ZP-5498", document_date=clock.today - timedelta(days=3),
+                usd_per_l=Decimal("1.55"), recorded_by_id="usr_chipo", recorded_by_name="Chipo Sibanda",
+                recorded_at=clock.days_ago(3, "11:00"), verified_by_id=None, verified_by_name=None, verified_at=None,
+            ),
+        ]
+    )  # fmt: skip
     # Closed days (history): EX 01 close to plan; EX 02 with one flagged day.
     for days in range(6, 0, -1):
         day = clock.today - timedelta(days=days)
@@ -155,6 +183,11 @@ async def seed_fuel(session: AsyncSession, clock: SeedClock) -> None:
         ]
     )  # fmt: skip
     await session.flush()
+    # additions.md §L (CQ-84): fuel beyond the plan in USD, oldest delivery first, as the service values it.
+    request = await session.get(FuelRequest, "frq_fl01_topup")
+    assert request is not None
+    request.money_check = await pricing.money_check(session, SITE, request.litres_requested)
+    await session.flush()
 
 
 # --- cash (INV-17) -----------------------------------------------------------------------------
@@ -190,6 +223,8 @@ async def seed_budget(session: AsyncSession, clock: SeedClock) -> dict[str, tupl
         ("bl_parts", "parts", "400", "approved", None),
         ("bl_ppe", "ppe", "150", "pending", None),
         ("bl_transport", "transport", "100", "rejected", "Use the site truck for collections"),
+        # additions.md §L: salaries are paid by pay runs from this line.
+        ("bl_salaries", "salaries", "500", "approved", None),
     ]
     for line_id, category, amount, state, note in lines:
         pending = state == "pending"
@@ -275,25 +310,39 @@ async def seed_cash(session: AsyncSession, clock: SeedClock) -> None:
         ("cr_north_diesel", NORTH, "Tatenda Moyo", "Diesel from the Bindura depot (store tank low)", "2500",
          "requested", "0", "0", [("ce_d1", "requested", "Tatenda Moyo", t("11:00"), "2500", None)], []),
     ]  # fmt: skip
+    # ADD-62a (CQ-72): the RBZ interbank mid rate, recorded by the cashier (8 Dec 2026: 26.5594 ZWG per USD).
+    session.add(
+        ExchangeRate(
+            id="fx_rbz_1", tenant_id=TENANT, site_id=SITE, rate_date=clock.today - timedelta(days=2),
+            zwg_per_usd=Decimal("26.5594"), source="RBZ interbank mid rate (daily sheet)", recorded_by_id="usr_nyasha",
+            recorded_by_name="Nyasha Gumbo", recorded_at=clock.days_ago(2, "09:00"),
+        )
+    )  # fmt: skip
+    rows: list[CashRequest] = []
     for req_id, section, requester, purpose, amount, state, released, returned, events, _receipts in requests:
         category, spent_before = budgets[req_id]
         line_id, check = _budget_check(clock, approved, category, amount, spent_before)
-        session.add(
+        rows.append(
             CashRequest(
                 id=req_id, tenant_id=TENANT, site_id=SITE, section_id=section, requested_by_id=PEOPLE[requester],
                 requested_by_name=requester, purpose=purpose, amount=Decimal(amount), currency="USD", state=state,
                 released=Decimal(released), returned=Decimal(returned), created_at=events[0][3],
                 last_activity_at=events[-1][3], category=category, budget_line_id=line_id, budget_check=check,
+                version=1,
             )
         )  # fmt: skip
+        session.add(rows[-1])
     await session.flush()
+    # ADD-60 (CQ-72): each request's approval assessment, as the service makes it.
+    for row in rows:
+        row.approval = await approvals.assess(session, row)
     for req_id, *_, events, receipts in requests:
         for position, (event_id, kind, actor, at, amount, note) in enumerate(events):
             session.add(
                 CashEvent(
                     id=event_id, cash_request_id=req_id, kind=kind, amount=Decimal(amount) if amount else None,
                     currency="USD" if amount else None, actor_id=PEOPLE[actor], actor_name=actor, occurred_at=at,
-                    note=note, position=position,
+                    note=note, position=position, version=1 if kind == "approved" else None,
                 )
             )  # fmt: skip
         for receipt_id, amount, status, verified_by, at in receipts:
@@ -461,6 +510,14 @@ async def seed_field(session: AsyncSession, clock: SeedClock) -> None:
                 kind="breakdown", reported_by_id="usr_farai", reported_by_name="Farai Ncube", equipment_id="eq_tt02",
                 section_id=NORTH, description="TT 02 rear left tyre flat. Kept at base for a tyre change.",
                 occurred_at=t("06:45"), received_at=t("06:47"), late=False, status="open",
+                # ADD-77: the recorded cause, owner and fix.
+                loss={
+                    "cause": "Puncture from a sharp rock on the north haul road", "affected": "TT 02 · north haul road",
+                    "owner": {"id": "usr_farai", "name": "Farai Ncube"},
+                    "corrective_action": "Change the tyre and grade the haul road at the 2 km bend",
+                    "expected_resolution_at": t("10:00").isoformat(), "recorded_by_name": "Tatenda Moyo",
+                    "recorded_at": t("06:55").isoformat(),
+                },
             ),
             AssignmentConfirmation(
                 deployment_id=EXAMPLE_DEPLOYMENT, confirmed_at=t("06:41"), confirmed_by_name="Tinashe Dube"
@@ -499,7 +556,8 @@ async def seed_crew(session: AsyncSession, clock: SeedClock) -> None:
             CrewTask(
                 id="tsk_tinashe_grease", tenant_id=TENANT, shift_id=shift, section_id=NORTH, employee_id="usr_tinashe",
                 employee_name="Tinashe Dube", title="Grease the EX 01 bucket pins at lunch", created_by_name="Farai Ncube",
-                created_at=t("06:39"),
+                created_at=t("06:39"), location="North pit (block B)", equipment_id="eq_ex01", equipment_code="EX 01",
+                starts_at=t("12:00"), ends_at=t("12:30"),
             ),
         ]
     )  # fmt: skip

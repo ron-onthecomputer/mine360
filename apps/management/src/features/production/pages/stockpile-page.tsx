@@ -139,7 +139,6 @@ export function StockpilePage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Stockpile"
-        description="Trips counted at the gate per pile, the tonnes they stand for, and any measured survey beside them."
         actions={<DayPicker date={date} onChange={setDate} />}
       />
       {canPlan ? (

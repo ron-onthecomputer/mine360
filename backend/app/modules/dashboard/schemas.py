@@ -127,6 +127,8 @@ class DashboardSummary(BaseModel):
     cash: DashboardCash | None
     requests_open: int
     problems_open: int
+    # CQ-73 (ADD-65): deliveries recorded on site and not yet checked by a Site manager.
+    deliveries_awaiting_receipt: int | None = None
     open_alerts: int
 
 

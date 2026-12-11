@@ -4,7 +4,9 @@ import {
   DeploymentEvent,
   Paginated,
   Pause,
+  OperatorPeriod,
   type CancelDeploymentRequest,
+  type ChangeOperatorRequest,
   type DepartDeploymentRequest,
   type DeploymentListParams,
   type EndPauseRequest,
@@ -47,6 +49,13 @@ function command<B>(endpoint: string, path: string) {
 
 /** Only before departure; reason required (INV-08). */
 export const cancelDeployment = command<CancelDeploymentRequest>("POST /deployments/{id}/cancel", "cancel");
+/** ADD-76 (CQ-75): a new operator takes over; the original stays in the history. 409 BOOKING_CONFLICT when busy. */
+export const changeOperator = command<ChangeOperatorRequest>("POST /deployments/{id}/operator-change", "operator-change");
+
+/** ADD-76 (CQ-75): each operator's period, oldest first. */
+export function listOperatorPeriods(deploymentId: string, options?: RequestOptions) {
+  return call("GET /deployments/{id}/operators", z.array(OperatorPeriod), { ...requestConfig(options), method: "get", url: `${base(deploymentId)}/operators` });
+}
 export const departDeployment = command<DepartDeploymentRequest>("POST /deployments/{id}/depart", "depart");
 /** 409/422 SEQUENCE_VIOLATION when work would start before departure (INV-07). */
 export const startWork = command<StartWorkRequest>("POST /deployments/{id}/start", "start");

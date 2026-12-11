@@ -30,7 +30,6 @@ export function DeploymentsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Deployments"
-        description="Machines released in your sections, newest first."
         actions={
           <RequirePermission perm="deployment.release">
             <Button asChild size="lg">

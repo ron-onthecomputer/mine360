@@ -120,7 +120,7 @@ export function InspectionsPage() {
   const { mySectionIds, sectionName, isPending } = useTodayShift();
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Inspections" description="Pre-start checks for each machine before it is released." />
+      <PageHeader title="Inspections" />
       <RequirePermission perm="inspection.record">
         {isPending ? <Skeleton className="h-96 w-full" /> : <InspectionFormView sectionIds={mySectionIds} sectionName={sectionName} />}
       </RequirePermission>

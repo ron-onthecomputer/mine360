@@ -4,8 +4,15 @@ import { authHandlers } from "./auth";
 import { budgetHandlers } from "./budget";
 import { planningHandlers } from "./planning";
 import { stockpileHandlers } from "./stockpiles";
+import { washPlantHandlers } from "./wash-plant";
+import { hireHandlers } from "./hire";
+import { kitchenHandlers } from "./kitchen";
+import { payrollHandlers } from "./payroll";
+import { weatherHandlers } from "./weather";
 import { executiveHandlers } from "./executive";
 import { cashHandlers } from "./cash";
+import { cashBookHandlers } from "./cash-book";
+import { cashFollowupHandlers } from "./cash-followups";
 import { correctionHandlers } from "./corrections";
 import { crewHandlers } from "./crew";
 import { financeHandlers } from "./finance";
@@ -30,9 +37,16 @@ export function allHandlers(r: Router): HttpHandler[] {
     ...siteHandlers(r),
     ...fuelHandlers(r),
     ...cashHandlers(r),
+    ...cashFollowupHandlers(r),
+    ...cashBookHandlers(r),
     ...budgetHandlers(r),
     ...planningHandlers(r),
     ...stockpileHandlers(r),
+    ...washPlantHandlers(r),
+    ...hireHandlers(r),
+    ...kitchenHandlers(r),
+    ...payrollHandlers(r),
+    ...weatherHandlers(r),
     ...productionHandlers(r),
     ...correctionHandlers(r),
     ...operationsHandlers(r),

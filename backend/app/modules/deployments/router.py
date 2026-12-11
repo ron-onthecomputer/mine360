@@ -14,6 +14,7 @@ from app.core.pagination import Page, PageParamsDep
 from app.modules.deployments import service
 from app.modules.deployments.schemas import (
     CancelDeploymentRequest,
+    ChangeOperatorRequest,
     DepartDeploymentRequest,
     DeploymentEventOut,
     DeploymentOut,
@@ -22,6 +23,7 @@ from app.modules.deployments.schemas import (
     FinishDeploymentRequest,
     FuelAddedRequest,
     OccurredAtRequest,
+    OperatorPeriod,
     PauseOut,
     RecordMeasurementRequest,
     ReleaseDeploymentRequest,
@@ -104,6 +106,29 @@ async def cancel(
 ) -> DeploymentOut:
     result = await service.cancel(session, user, deployment_id, body, now=clock.now(), app=client_app(request))
     return await idem.commit(session, result)
+
+
+@router.post(
+    "/deployments/{deployment_id}/operator-change", response_model=DeploymentOut, summary="Change the operator (ADD-76)"
+)
+async def change_operator(
+    deployment_id: str,
+    body: ChangeOperatorRequest,
+    request: Request,
+    user: Actor,
+    session: SessionDep,
+    clock: ClockDep,
+    idem: IdempotencyDep,
+) -> DeploymentOut:
+    result = await service.change_operator(session, user, deployment_id, body, now=clock.now(), app=client_app(request))
+    return await idem.commit(session, result)
+
+
+@router.get(
+    "/deployments/{deployment_id}/operators", response_model=list[OperatorPeriod], summary="Each operator's period"
+)
+async def operator_periods(deployment_id: str, user: Viewer, session: SessionDep) -> list[OperatorPeriod]:
+    return await service.operator_periods(session, user, deployment_id)
 
 
 @router.post("/deployments/{deployment_id}/depart", response_model=DeploymentOut, summary="Record a manual departure")

@@ -8,6 +8,7 @@ export const POSITION_LABELS: Record<Role, string> = {
   cashier: "Cashier",
   employee: "Employee",
   guard: "Gate guard",
+  cook: "Cook",
   platform_admin: "Mine360 team",
 };
 

@@ -16,6 +16,7 @@
     "@mine360/api-client": "workspace:*",
     "@mine360/auth": "workspace:*",
     "@mine360/domain": "workspace:*",
+    "@mine360/map": "workspace:*",
     "@mine360/mocks": "workspace:*",
     "@mine360/schemas": "workspace:*",
     "@mine360/ui": "workspace:*",

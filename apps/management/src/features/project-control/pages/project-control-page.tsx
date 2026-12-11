@@ -137,7 +137,7 @@ export function ProjectControlPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Project control" description="Shift plans and targets, closed shifts and handovers, and corrections. Requests, problems and inspections are under Shift." />
+      <PageHeader title="Project control" />
       <section aria-labelledby="shifts-title" className="flex flex-col gap-3">
         <h2 id="shifts-title" className="text-lg font-medium">
           Shifts and targets

@@ -26,8 +26,10 @@ from app.core.db import Base
 DEPLOYMENT_STATUSES = ("released", "departed", "working", "paused", "finished", "returned", "cancelled")
 # Deployments that still hold their bookings (INV-06).
 ACTIVE_STATUSES = ("released", "departed", "working", "paused", "finished")
+# "operator_changed" (ADD-76, CQ-75) sorts right after the release when both share a time.
 EVENT_KINDS = (
-    "released", "departed", "work_started", "paused", "resumed", "fuel_added", "finished", "returned", "cancelled",
+    "released", "operator_changed", "departed", "work_started", "paused", "resumed", "fuel_added", "finished",
+    "returned", "cancelled",
 )  # fmt: skip
 TIME_SOURCES = ("manual", "camera", "gps", "system")
 MEASUREMENT_STATUSES = ("measured", "not_yet_available", "not_measurable")

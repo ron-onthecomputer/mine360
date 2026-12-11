@@ -35,7 +35,7 @@ describe("employee app", () => {
     await signIn("employee");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const names = within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent);
-    expect(names).toEqual(["Today", "My work", "Requests", "Report problem", "History", "Site chat"]);
+    expect(names).toEqual(["Today", "My work", "Requests", "Report problem", "History", "My pay", "Site chat"]);
   });
 
   it("shows the wrong-workspace screen to a user from another app", async () => {

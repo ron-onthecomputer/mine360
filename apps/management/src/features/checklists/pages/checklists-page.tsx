@@ -79,7 +79,7 @@ export function ChecklistsPage() {
   const { shift, mySectionIds, sectionName, isPending, error, refetch } = useTodayShift();
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Checklists" description="Start- and end-of-shift safety checklists of your crew. Every “No” is listed first." />
+      <PageHeader title="Checklists" />
       {isPending ? (
         <Skeleton className="h-48 w-full" />
       ) : error ? (

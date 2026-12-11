@@ -5,7 +5,7 @@ import { PageHeader } from "@mine360/ui";
 export function Component() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Site chat" description="Talk to everyone at the site. Tap Acknowledge when you have read a message." />
+      <PageHeader title="Site chat" />
       <ChatPanel />
     </div>
   );

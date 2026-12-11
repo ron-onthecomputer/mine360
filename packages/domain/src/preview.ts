@@ -74,3 +74,16 @@ export function planTonnesPreview(fuelLitres: readonly number[], baselineTPerL: 
   if (!baselineTPerL || baselineTPerL <= 0) return { fuel_l: fuel, tonnes: null };
   return { fuel_l: fuel, tonnes: Math.round(fuel * baselineTPerL * 100) / 100 };
 }
+
+/**
+ * ADD-62: the total of a cash request's items and charges, as a "Preview" while typing. The server
+ * checks the same sum. Amounts are summed in cents, so 0.1 + 0.2 is 0.30. Unreadable rows count as 0.
+ */
+export function cashTotalPreview(amounts: readonly (string | undefined)[]): string {
+  const cents = amounts.reduce((sum, text) => {
+    const m = /^\s*(\d+)(?:\.(\d{1,2}))?\s*$/.exec(text ?? "");
+    if (!m) return sum;
+    return sum + Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  }, 0);
+  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+}

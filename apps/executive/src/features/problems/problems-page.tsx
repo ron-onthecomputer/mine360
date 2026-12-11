@@ -1,7 +1,7 @@
 import { problemMessage, useProblemReports, useSections } from "@mine360/api-client";
 import { formatHarare, PROBLEM_KIND_LABELS } from "@mine360/domain";
 import type { ProblemReport } from "@mine360/schemas";
-import { AttentionRow, Badge, EmptyState, ErrorState, NativeSelect, NativeSelectOption, PageHeader, Skeleton, Label } from "@mine360/ui";
+import { AttentionRow, Badge, ProblemLossDetails, EmptyState, ErrorState, NativeSelect, NativeSelectOption, PageHeader, Skeleton, Label } from "@mine360/ui";
 import { CircleCheckIcon, ShieldCheckIcon } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -34,11 +34,14 @@ function ProblemRow({ report, section }: { report: ProblemReport; section: strin
         }
         detail={detail}
       />
+      <div className="px-4 pb-3">
+        <ProblemLossDetails report={report} />
+      </div>
     </li>
   );
 }
 
-/** ADD-54: problems by section, open first. Read only: Site managers act on them in Management. */
+/** ADD-54, ADD-83: where performance is lost — problems by section, open first. Read only: Site managers act on them in Management. */
 export function ProblemsPage() {
   const reports = useProblemReports({ limit: 200 });
   const sections = useSections();
@@ -51,7 +54,14 @@ export function ProblemsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Problems" description="Breakdowns, unsafe conditions and safety stops reported on site, open ones first. Site managers resolve them in Management." />
+      <PageHeader
+        title="Where performance is lost"
+        description="Breakdowns, unsafe conditions and safety stops reported on site, open ones first, with who saw and who resolved each. Site managers resolve them in Management."
+      />
+      <p className="text-sm text-muted-foreground">
+        Each problem shows its duration once resolved, and the cause, what it affected, who owns the fix and when it should be resolved as the Site manager recorded them. Nothing here is guessed; production
+        or cost impact is not estimated.
+      </p>
       <div className="flex flex-col gap-1">
         <Label htmlFor={selectId}>Section</Label>
         <NativeSelect id={selectId} value={section} onChange={(e) => setSection(e.target.value)} className="w-60">

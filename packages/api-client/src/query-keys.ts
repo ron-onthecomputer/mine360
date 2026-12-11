@@ -1,5 +1,7 @@
 import type {
   AuditListParams,
+  CashBookParams,
+  SupplierObligationListParams,
   ExecutivePeriodParams,
   MachineDayParams,
   BudgetPlanListParams,
@@ -7,6 +9,14 @@ import type {
   StockpileSummaryParams,
   TripCountListParams,
   WashPlantRunListParams,
+  WashPlantDayParams,
+  WashPlantLimitsParams,
+  CleanProductionListParams,
+  HireAgreementListParams,
+  KitchenDayParams,
+  KitchenMovementListParams,
+  PayTermsListParams,
+  WeatherAssessmentParams,
   ProductionPlanParams,
   CashRequestListParams,
   ClockEventListParams,
@@ -105,6 +115,7 @@ export const queryKeys = {
     detail: (deploymentId: string) => [DEPLOYMENTS, "detail", deploymentId] as const,
     timeline: (deploymentId: string) => [DEPLOYMENTS, "detail", deploymentId, "timeline"] as const,
     estimates: (deploymentId: string) => [DEPLOYMENTS, "detail", deploymentId, "estimates"] as const,
+    operators: (deploymentId: string) => [DEPLOYMENTS, "detail", deploymentId, "operators"] as const,
   },
 
   geofences: {
@@ -133,6 +144,8 @@ export const queryKeys = {
     reconciliations: () => [FUEL, "reconciliation"] as const,
     reconciliation: (params?: FuelReconciliationParams) => [FUEL, "reconciliation", p(params)] as const,
     machines: (params?: FuelMachineParams) => [FUEL, "machines", p(params)] as const,
+    // additions.md §L (CQ-84)
+    stockValue: () => [FUEL, "stock-value"] as const,
   },
 
   /** ADD-29…31: costs, gold sales, profit and loss, period reports. */
@@ -179,6 +192,46 @@ export const queryKeys = {
     all: () => ["wash-plant-runs"] as const,
     list: (params?: WashPlantRunListParams) => ["wash-plant-runs", p(params)] as const,
   },
+  // CQ-74: wash plant targets and clean production (additions.md Phase 4).
+  washPlant: {
+    all: () => ["wash-plant"] as const,
+    settings: () => ["wash-plant", "settings"] as const,
+    limits: (params: WashPlantLimitsParams) => ["wash-plant", "limits", p(params)] as const,
+    day: (params: WashPlantDayParams) => ["wash-plant", "day", p(params)] as const,
+  },
+  // CQ-76: hire agreements (additions.md Phase 6).
+  hire: {
+    all: () => ["hire-agreements"] as const,
+    list: (params?: HireAgreementListParams) => ["hire-agreements", "list", p(params)] as const,
+    detail: (id: string) => ["hire-agreements", "detail", id] as const,
+  },
+  // CQ-77: the kitchen (additions.md Phase 7).
+  kitchen: {
+    all: () => ["kitchen"] as const,
+    items: (params?: PageParams) => ["kitchen", "items", p(params)] as const,
+    movements: (params?: KitchenMovementListParams) => ["kitchen", "movements", p(params)] as const,
+    day: (params: KitchenDayParams) => ["kitchen", "day", p(params)] as const,
+  },
+  // CQ-78: pay terms, pay runs and My pay (additions.md Phase 8).
+  pay: {
+    all: () => ["pay"] as const,
+    terms: (params?: PayTermsListParams) => ["pay", "terms", p(params)] as const,
+    runs: (params?: PageParams) => ["pay", "runs", p(params)] as const,
+    run: (id: string) => ["pay", "run", id] as const,
+    mine: () => ["pay", "mine"] as const,
+  },
+  // CQ-79: weather (additions.md Phase 9).
+  weather: {
+    all: () => ["weather"] as const,
+    location: () => ["weather", "location"] as const,
+    forecast: () => ["weather", "forecast"] as const,
+    assessments: (params: WeatherAssessmentParams) => ["weather", "assessments", p(params)] as const,
+  },
+  cleanProduction: {
+    all: () => ["clean-production"] as const,
+    list: (params?: CleanProductionListParams) => ["clean-production", "list", p(params)] as const,
+    detail: (id: string) => ["clean-production", "detail", id] as const,
+  },
 
   // ADD-38: weekly budget plans (CONTRACT-PROPOSAL, CQ-67).
   budget: {
@@ -190,6 +243,10 @@ export const queryKeys = {
     all: () => [CASH] as const,
     lists: () => [CASH, "list"] as const,
     list: (params?: CashRequestListParams) => [CASH, "list", p(params)] as const,
+    rates: (params?: PageParams) => [CASH, "exchange-rates", p(params)] as const,
+    // additions.md §L (CQ-82, CQ-83)
+    obligations: (params?: SupplierObligationListParams) => [CASH, "supplier-obligations", p(params)] as const,
+    book: (params: CashBookParams) => [CASH, "cash-book", params] as const,
   },
 
   production: {

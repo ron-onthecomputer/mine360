@@ -1,4 +1,5 @@
-import { CreateFuelCountRequest, CreateFuelMovementRequest, type FuelMovement, type FuelReconRow, type IssueEstimate } from "@mine360/schemas";
+import { CreateFuelCountRequest, CreateFuelMovementRequest, FuelPriceInput, type FuelMovement, type FuelReconRow, type IssueEstimate } from "@mine360/schemas";
+import { priceView, pricesOf, stockValue, type MockFuelPrice } from "../fuel-pricing";
 import type { HttpHandler } from "msw/http";
 import { assertFuelAllowed, issuedLitres, plannedLitres } from "../planning";
 import { harareDate, harareDayBounds } from "../clock";
@@ -6,7 +7,7 @@ import { computeEstimates } from "../estimates";
 import { byNewest, paginate, periodFilter } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
 import { created, ok, type Router } from "../route";
-import type { MockDb } from "../types";
+import type { AuthedUser, MockContext, MockDb } from "../types";
 
 /** A variance is flagged when issued and estimated litres differ by more than 15 % (min 10 L). */
 function varianceFlag(issued: number, estimated: number, fieldRecorded: number): boolean {
@@ -116,7 +117,24 @@ export function issueEstimate(db: MockDb, m: FuelMovement): IssueEstimate | null
   };
 }
 
-const withEstimate = (db: MockDb, m: FuelMovement): FuelMovement => ({ ...m, issue_estimate: issueEstimate(db, m) });
+const withEstimate = (db: MockDb, m: FuelMovement): FuelMovement => ({
+  ...m,
+  issue_estimate: issueEstimate(db, m),
+  // additions.md §L (CQ-84): a delivery's prices, oldest first.
+  ...(m.kind === "delivery" ? { prices: pricesOf(db, m.id).map(priceView) } : {}),
+});
+
+function newPrice(ctx: MockContext, user: AuthedUser, movementId: string, input: FuelPriceInput): MockFuelPrice {
+  if (!(Number(input.usd_per_l) > 0)) throw problem("VALIDATION_ERROR", "More than zero.", [{ field: "usd_per_l", message: "Must be more than zero" }]);
+  if (input.document_date > harareDate(ctx.clock())) throw problem("VALIDATION_ERROR", "Not in the future.", [{ field: "document_date", message: "Cannot be in the future" }]);
+  const price: MockFuelPrice = {
+    id: ctx.newId("fp"), movement_id: movementId, kind: input.kind, supplier: input.supplier.trim(), reference: input.reference.trim(), document_date: input.document_date,
+    usd_per_l: String(Number(input.usd_per_l)), recorded_by_name: user.person.name, recorded_by_id: user.person.id, recorded_at: ctx.clock().toISOString(),
+    verified_by_name: null, verified_at: null,
+  };
+  ctx.db().fuelPrices.push(price);
+  return price;
+}
 
 export function fuelHandlers(r: Router): HttpHandler[] {
   return [
@@ -186,10 +204,33 @@ export function fuelHandlers(r: Router): HttpHandler[] {
         const date = harareDate(new Date(input.occurred_at));
         movement.beyond_plan = issuedLitres(db, machine.code, date) + input.litres > (plannedLitres(db, machine.id, date) ?? 0);
       }
+      if (input.price && input.kind !== "delivery") throw problem("VALIDATION_ERROR", "Prices are for deliveries.", [{ field: "price", message: "Only for a delivery" }]);
       db.fuelMovements.push(movement);
       tank.book_balance_l += input.kind === "delivery" ? input.litres : -input.litres;
+      if (input.price) newPrice(ctx, user, movement.id, input.price);
       return created(withEstimate(db, movement));
     }),
+
+    // additions.md §L (CQ-84): a delivery's price; the cashier verifies it; stock at its prices.
+    r.post("/fuel/movements/:id/prices", { permission: "fuel.issue" }, ({ ctx, body, params, user }) => {
+      const db = ctx.db();
+      const movement = db.fuelMovements.find((m) => m.id === params.id);
+      if (!movement) throw notFound("Fuel movement");
+      if (movement.kind !== "delivery") throw problem("VALIDATION_ERROR", "Prices are for deliveries.", [{ field: "movement_id", message: "Not a delivery" }]);
+      return created(priceView(newPrice(ctx, user, movement.id, parseBody(FuelPriceInput, body))));
+    }),
+
+    r.post("/fuel/prices/:id/verify", { permission: "receipt.verify" }, ({ ctx, params, user }) => {
+      const price = ctx.db().fuelPrices.find((p) => p.id === params.id);
+      if (!price) throw notFound("Fuel price");
+      if (price.verified_at) throw problem("SEQUENCE_VIOLATION", `Already verified by ${price.verified_by_name ?? "someone"}.`);
+      if (price.recorded_by_id === user.person.id) throw problem("FORBIDDEN", "You recorded this price: the cashier verifies it.");
+      price.verified_by_name = user.person.name;
+      price.verified_at = ctx.clock().toISOString();
+      return ok(priceView(price));
+    }),
+
+    r.get("/fuel/stock-value", { permission: "fuel.view" }, ({ ctx }) => ok(stockValue(ctx.db()))),
 
     r.post("/fuel/counts", { permission: "fuel.count" }, ({ ctx, body, user }) => {
       const db = ctx.db();

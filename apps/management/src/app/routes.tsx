@@ -3,7 +3,7 @@ import type { Permission } from "@mine360/schemas";
 import { Navigate, type RouteObject } from "react-router";
 import { RouteError } from "@mine360/ui";
 import { AppLayout } from "./app-layout";
-import { CASH_TABS, NAV, SHIFT_PERMISSIONS, SHIFT_TABS, type AppNavItem } from "./navigation";
+import { ALL_PAGES, SHIFT_PERMISSIONS, SHIFT_TABS, type AppNavItem } from "./navigation";
 
 /** A page that needs a permission; without it the user goes to the first page they may use. */
 function guard(
@@ -11,7 +11,7 @@ function guard(
   permission: Permission | readonly Permission[] | undefined,
   title: string,
   children: RouteObject[],
-  nav: readonly AppNavItem[] = NAV,
+  nav: readonly AppNavItem[] = ALL_PAGES,
 ): RouteObject {
   return { path, element: <PermissionRoute perm={permission} nav={nav} title={title} />, errorElement: <RouteError variant="inline" />, children };
 }
@@ -21,9 +21,11 @@ function guard(
  * Controller's Fuel, the cashier's Cash), else the first page in the sidebar they may use.
  */
 const LANDING: AppNavItem[] = [
-  ...NAV.filter((item) => item.to === "/shift").map((item) => ({ ...item, permission: "shift.view" as const })),
-  ...NAV.filter((item) => item.to === "/fuel" || item.to === "/cash"),
-  ...NAV,
+  ...ALL_PAGES.filter((item) => item.to === "/shift").map((item) => ({ ...item, permission: "shift.view" as const })),
+  // The cashier also sees Fuel (to verify diesel prices, additions.md §L) but lands on Cash.
+  ...ALL_PAGES.filter((item) => item.to === "/cash"),
+  ...ALL_PAGES.filter((item) => item.to === "/fuel"),
+  ...ALL_PAGES,
 ];
 
 /** A Shift tab: without its permission the user goes to the first Shift tab they may use. */
@@ -61,6 +63,12 @@ export const routes: RouteObject[] = [
         children: [
       guard("/", "overview.view", "Overview", [{ index: true, lazy: () => import("../routes/overview") }], LANDING),
       guard("/attention", "overview.view", "Attention Centre", [{ index: true, lazy: () => import("../routes/attention") }]),
+      guard("/plans", "shift.view", "Today's plans", [{ index: true, lazy: () => import("../routes/plans") }]),
+      guard("/kitchen", ["kitchen.manage", "kitchen.stores"], "Kitchen", [
+        { index: true, lazy: () => import("../routes/kitchen") },
+        { path: "costs", lazy: () => import("../routes/kitchen-costs") },
+      ]),
+      guard("/pay", ["pay.manage", "pay.pay"], "Pay", [{ index: true, lazy: () => import("../routes/pay") }]),
       guard("/shift", SHIFT_PERMISSIONS, "Shift", [
         {
           lazy: () => import("../routes/shift/layout"),
@@ -91,6 +99,7 @@ export const routes: RouteObject[] = [
             { path: "allocations", lazy: () => import("../routes/equipment/allocations") },
             { path: "shift-work", lazy: () => import("../routes/equipment/shift-work") },
             { path: "reports", lazy: () => import("../routes/equipment/reports") },
+            { path: "hire", lazy: () => import("../routes/equipment/hire") },
           ],
         },
       ]),
@@ -103,6 +112,7 @@ export const routes: RouteObject[] = [
             { index: true, lazy: () => import("../routes/production/daily-plan") },
             { path: "stockpile", lazy: () => import("../routes/production/stockpile") },
             { path: "wash-plant", lazy: () => import("../routes/production/wash-plant") },
+            { path: "clean", lazy: () => import("../routes/production/clean") },
             { path: "funnel", lazy: () => import("../routes/production/funnel") },
           ],
         },
@@ -112,9 +122,10 @@ export const routes: RouteObject[] = [
           lazy: () => import("../routes/cash/layout"),
           children: [
             { index: true, lazy: () => import("../routes/cash/requests") },
+            { path: "book", lazy: () => import("../routes/cash/book") },
             {
               path: "budget",
-              element: <PermissionRoute perm={["budget.plan", "budget.approve", "cash.release"]} nav={CASH_TABS} title="Weekly budget" />,
+              element: <PermissionRoute perm={["budget.plan", "budget.approve", "cash.release"]} nav={ALL_PAGES} title="Weekly budget" />,
               errorElement: <RouteError variant="inline" />,
               children: [{ index: true, lazy: () => import("../routes/cash/budget") }],
             },
@@ -135,6 +146,7 @@ export const routes: RouteObject[] = [
       ]),
       guard("/people", "people.view", "People", [{ index: true, lazy: () => import("../routes/people") }]),
       guard("/reports", "report.view", "Reports", [{ index: true, lazy: () => import("../routes/reports") }]),
+      guard("/reports/team", "people.view", "Team performance", [{ index: true, lazy: () => import("../routes/team-performance") }]),
       guard("/corrections/:correctionId", "shift.view", "Corrections", [{ index: true, lazy: () => import("../routes/correction-link") }]),
       guard("/chat", "chat.use", "Site chat", [{ index: true, lazy: () => import("../routes/chat") }]),
       guard("/settings", "settings.manage", "Settings", [{ index: true, lazy: () => import("../routes/settings") }]),

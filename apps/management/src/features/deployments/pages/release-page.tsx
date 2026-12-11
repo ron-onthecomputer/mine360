@@ -711,7 +711,6 @@ export function ReleasePage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Release a machine"
-        description="Book an excavator, its operator and support machines for a shift."
       />
       {shifts.isPending || equipment.isPending ? (
         <Skeleton className="h-96 w-full" />

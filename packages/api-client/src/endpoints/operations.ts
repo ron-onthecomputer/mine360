@@ -38,6 +38,7 @@ import {
   type FuelRequestListParams,
   type InspectionListParams,
   type ProblemReportListParams,
+  type RecordProblemLossRequest,
   type ResolveProblemReportRequest,
   type ShiftCloseParams,
   type ShiftRequestDecisionRequest,
@@ -163,6 +164,11 @@ export function updateSafetyRules(body: UpdateSafetyRulesRequest, options?: Requ
 
 export function acknowledgeSafetyRules(body: AcknowledgeSafetyRulesRequest, options?: RequestOptions) {
   return call("POST /safety-rules/acknowledge", SafetyRules, { ...requestConfig(options), method: "post", url: "/safety-rules/acknowledge", data: body });
+}
+
+/** ADD-77 (CQ-75): the recorded cause, owner and fix of a problem. */
+export function recordProblemLoss(id: string, body: RecordProblemLossRequest, options?: RequestOptions) {
+  return call("POST /problem-reports/{id}/loss", ProblemReport, { ...requestConfig(options), method: "post", url: `/problem-reports/${seg(id)}/loss`, data: body });
 }
 
 export function resolveProblemReport(id: string, body: ResolveProblemReportRequest, options?: RequestOptions) {

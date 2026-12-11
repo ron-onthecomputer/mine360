@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, Float, ForeignKey, Index, Numeric, String, Text
@@ -128,3 +129,35 @@ class FuelRequest(Base):
     lasts_assumptions: Mapped[list[str] | None] = mapped_column(JSONB)
     # ADD-58 (CQ-68): the check against the machine's fuel plan for the day (FuelPlanCheck as JSON).
     plan_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # additions.md §L (CQ-84): fuel beyond the plan valued in USD (oldest delivery first) and put
+    # through the approval limits: {usd_per_l, value, basis, required, limit, approvals: [...]}.
+    money_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class FuelPrice(Base):
+    """additions.md §L (CQ-84): the price of a diesel delivery from its supplier document. The Fuel
+    Controller records it; the cashier (never the recorder) verifies it against the document. A
+    quotation supports approval, the invoice reconciliation; both are kept, newest invoice wins."""
+
+    __tablename__ = "fuel_prices"
+    __table_args__ = (
+        CheckConstraint("kind IN ('quotation', 'invoice')", name="kind"),
+        CheckConstraint("usd_per_l > 0", name="price_positive"),
+        CheckConstraint("verified_by_id IS NULL OR verified_by_id <> recorded_by_id", name="verifier_not_recorder"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"))
+    movement_id: Mapped[str] = mapped_column(ForeignKey("fuel_movements.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    supplier: Mapped[str] = mapped_column(Text)
+    reference: Mapped[str] = mapped_column(Text)
+    document_date: Mapped[dt.date] = mapped_column(Date)
+    usd_per_l: Mapped[Decimal] = mapped_column(Numeric(10, 4))
+    recorded_by_id: Mapped[str] = mapped_column(String(64))
+    recorded_by_name: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    verified_by_id: Mapped[str | None] = mapped_column(String(64))
+    verified_by_name: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

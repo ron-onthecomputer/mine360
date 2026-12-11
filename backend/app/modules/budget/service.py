@@ -43,6 +43,7 @@ CATEGORY_LABELS = {
     "ppe": "PPE",
     "transport": "Transport",
     "other": "Other",
+    "salaries": "Salaries",
 }
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 # States in which an approval stands, so the cash counts against its budget line.
@@ -77,7 +78,15 @@ async def approved_amounts(session: AsyncSession, rows: Sequence[CashRequest]) -
         for event in events:
             if event.amount is not None:
                 approved[event.cash_request_id] = event.amount
-    return {r.id: approved.get(r.id, r.amount) for r in rows}
+    # additions.md §L: an approved change after release adds its extra to the request's approval.
+    extras = {
+        r.id: sum(
+            (Decimal(a["extra"]["amount"]) for a in r.amendments or [] if a["status"] in ("approved", "released")),
+            Decimal(0),
+        )
+        for r in rows
+    }
+    return {r.id: approved.get(r.id, r.amount - extras[r.id]) + extras[r.id] for r in rows}
 
 
 async def spent_on_lines(session: AsyncSession, line_ids: Sequence[str]) -> dict[str, Decimal]:
@@ -95,6 +104,18 @@ async def spent_on_lines(session: AsyncSession, line_ids: Sequence[str]) -> dict
     for row in rows:
         if row.budget_line_id is not None:
             spent[row.budget_line_id] += amounts[row.id]
+    # additions.md §L: the salaries line is spent by approved pay runs ending within the plan's period.
+    from app.modules.payroll.service import approved_salaries
+
+    salary_lines = (
+        await session.execute(
+            select(BudgetLine, BudgetPlan)
+            .join(BudgetPlan, BudgetPlan.id == BudgetLine.plan_id)
+            .where(BudgetLine.id.in_(line_ids), BudgetLine.category == "salaries")
+        )
+    ).all()
+    for line, plan in salary_lines:
+        spent[line.id] += await approved_salaries(session, plan.site_id, plan.starts_on, plan.ends_on, plan.currency)
     return spent
 
 

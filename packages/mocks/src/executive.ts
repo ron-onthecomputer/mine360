@@ -1,7 +1,8 @@
 // Phase 6 of addons-4.md: the Executive portal's summaries (ADD-54…57). Backend: app/modules/executive.
+import { hireIn, kitchenIn, lossesIn, payRunsWaitingFor, payrollIn } from "./executive-extras";
 import {
   addMoney,
-  BUDGET_CATEGORIES,
+  CASH_CATEGORIES,
   MATERIAL_STAGES,
   zeroMoney,
   type CashRequest,
@@ -118,7 +119,7 @@ function daysSoFar(from: string, to: string, today: string): string[] {
   return days;
 }
 
-export function executiveSummary(db: MockDb, from: string, to: string, now: Date): ExecutiveSummary {
+export function executiveSummary(db: MockDb, from: string, to: string, now: Date, viewerId?: string): ExecutiveSummary {
   const start = harareDayBounds(from).from;
   const end = harareDayBounds(to).from;
   const inPeriod = (iso: string) => iso >= start && iso < end;
@@ -138,7 +139,8 @@ export function executiveSummary(db: MockDb, from: string, to: string, now: Date
   const total = (pick: (c: CashRequest) => Money) => sumMoney(usd.map(pick));
   const waiting = usd.filter((c) => c.state === "requested");
   const plans = db.budgetPlans.filter((p) => p.currency === "USD" && p.starts_on < to && p.ends_on >= from);
-  const categories = BUDGET_CATEGORIES.map((category) => {
+  // Cash categories only: salaries are paid by pay runs (additions.md §L), shown under Pay.
+  const categories = CASH_CATEGORIES.map((category) => {
     const lines = plans.flatMap((p) => p.lines).filter((l) => l.category === category && l.state === "approved");
     const mine = usd.filter((c) => c.category === category);
     return {
@@ -217,14 +219,34 @@ export function executiveSummary(db: MockDb, from: string, to: string, now: Date
     attendance: { present: count("present"), late: count("late"), absent: count("absent"), leave: count("leave") },
     decisions: {
       budget_lines: db.budgetPlans.flatMap((p) => p.lines).filter((l) => l.state === "pending").length,
-      cash_requests: db.cashRequests.filter((c) => c.state === "requested").length,
-      fuel_requests: db.fuelRequests.filter((f) => f.state === "requested").length,
+      // ADD-83: only requests this executive can act on now; those they approved wait on someone else.
+      cash_requests: db.cashRequests.filter((c) => c.state === "requested" && cashActionable(db, c, viewerId)).length,
+      cash_waiting_on_others: db.cashRequests.filter((c) => c.state === "requested" && approvedBy(c, viewerId)).length,
+      // additions.md §L: a request this executive already approved waits on another executive.
+      fuel_requests: db.fuelRequests.filter((f) => f.state === "requested" && f.requested_by_id !== viewerId && !(db.fuelApprovers[f.id] ?? []).includes(viewerId ?? "")).length,
+      pay_runs: payRunsWaitingFor(db, viewerId ?? ""),
     },
+    // additions.md Phase 10 (CQ-80): ADD-83 steps 4 and 5.
+    losses: lossesIn(db, from, to, now),
+    hire: hireIn(db, from, to),
+    kitchen: kitchenIn(db, from, to),
+    payroll: payrollIn(db, from, to, viewerId),
     notes: [
       ...(usd.length < cashInPeriodAll(db, from, to) ? ["Cash totals are in USD; ZWG requests are not converted"] : []),
       "Stockpile tonnes are an estimate from the gate guard's trip counts",
     ],
   };
+}
+
+function approvedBy(c: MockDb["cashRequests"][number], viewerId: string | undefined): boolean {
+  const version = c.version ?? 1;
+  return viewerId !== undefined && (c.approval?.approvals ?? []).some((a) => a.by_id === viewerId && a.version === version);
+}
+
+/** Can this executive approve it now: not their own, not already approved by them, not blocked (ADD-60). */
+function cashActionable(db: MockDb, c: MockDb["cashRequests"][number], viewerId: string | undefined): boolean {
+  if (viewerId === undefined) return true;
+  return db.cashRequesters[c.id] !== viewerId && !approvedBy(c, viewerId) && !c.approval?.blocked_reason;
 }
 
 function cashInPeriodAll(db: MockDb, from: string, to: string): number {

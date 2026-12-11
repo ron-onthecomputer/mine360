@@ -20,6 +20,12 @@ export interface NavItem {
   icon: LucideIcon;
   /** Match the path exactly (for "/"). */
   end?: boolean;
+  /**
+   * ADD-84/85: a group entry stands for several pages. It is active when the current path is one of
+   * these (a path matches itself and everything below it; "/" only itself) and no other entry
+   * matches more precisely.
+   */
+  match?: readonly string[];
 }
 
 export interface ShellUser {

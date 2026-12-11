@@ -40,9 +40,10 @@ async def test_seed_is_idempotent_and_reset_rebuilds_it(
     users = await db_session.scalar(riverbed_users)
 
     assert await seed(db_session, clock, settings, reset=True) is True
-    assert await db_session.scalar(riverbed_users) == users == 17  # ADD-49: with the gate guard
+    # ADD-49 gate guard, ADD-61 second executive, additions.md §L the cook.
+    assert await db_session.scalar(riverbed_users) == users == 19
     # Plus the platform demo's trial tenant (Phase 13), whose people never sign in here.
-    assert await db_session.scalar(select(func.count()).select_from(User)) == 17 + 3
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 19 + 3
 
 
 async def test_seed_refuses_production(
@@ -138,7 +139,7 @@ async def test_settings_are_readable_for_release_defaults_but_not_by_employees(
     assert body["version"] == 1
     assert body["updated_by_name"] == "Tatenda Moyo"
     assert [r["role"] for r in body["roles"]] == [
-        "boss", "site_manager", "employee", "storekeeper", "cashier", "guard",
+        "boss", "site_manager", "employee", "storekeeper", "cashier", "guard", "cook",
     ]  # fmt: skip
     # SCP-10: an employee can never be given fuel.issue; ADD-37: the Site manager always keeps Settings.
     employee_role = next(r for r in body["roles"] if r["role"] == "employee")

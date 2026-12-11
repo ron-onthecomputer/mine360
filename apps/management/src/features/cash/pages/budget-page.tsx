@@ -153,7 +153,6 @@ export function BudgetPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Weekly budget"
-        description="Planned by the Site manager, approved line by line by the Boss. Cash within an approved line is approved at once; over it, the Boss decides."
         actions={
           canPlan && !planning ? (
             <Button type="button" onClick={() => setPlanning(true)}>

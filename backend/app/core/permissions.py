@@ -11,7 +11,8 @@ from collections.abc import Iterable, Mapping
 from typing import Final, Literal, get_args
 
 # ADD-37 (CQ-65): "site_manager" replaces "project_manager" and "supervisor".
-Role = Literal["boss", "site_manager", "employee", "storekeeper", "cashier", "guard", "platform_admin"]
+# additions.md §L (CQ-85): the cook records meals in the Employee app.
+Role = Literal["boss", "site_manager", "employee", "storekeeper", "cashier", "guard", "cook", "platform_admin"]
 ROLES: Final[tuple[str, ...]] = get_args(Role)
 
 Permission = Literal[
@@ -48,6 +49,14 @@ Permission = Literal[
     "production.record",
     "trip.count",  # ADD-49 (CQ-69)
     "executive.view",  # ADD-59 (CQ-70)
+    "delivery.record",  # ADD-65 (CQ-73)
+    "delivery.receive",  # ADD-65 (CQ-73)
+    "kitchen.manage",  # ADD-71/72 (CQ-77)
+    "pay.manage",  # ADD-73/74 (CQ-78)
+    "pay.approve",  # ADD-74 (CQ-78)
+    "pay.pay",  # additions.md §L (CQ-83): the cashier pays salaries from site cash
+    "kitchen.stores",  # additions.md §L (CQ-85): receive and issue kitchen store stock (storekeeper)
+    "kitchen.cook",  # additions.md §L (CQ-85): confirm receipt into the kitchen, record use and meals (cook)
     "correction.request",
     "correction.decide",
     "field_report.create",
@@ -80,14 +89,14 @@ _KNOWN = frozenset(PERMISSIONS)
 
 # Roles whose permissions apply to the whole site; everyone else is limited to their sections
 # (403 SECTION_FORBIDDEN) or to their own records (packages/schemas SITE_WIDE_ROLES).
-SITE_WIDE_ROLES: Final[frozenset[str]] = frozenset({"boss", "site_manager", "storekeeper", "cashier", "guard"})
+SITE_WIDE_ROLES: Final[frozenset[str]] = frozenset({"boss", "site_manager", "storekeeper", "cashier", "guard", "cook"})
 
 ROLE_PERMISSIONS: Final[Mapping[str, tuple[str, ...]]] = {
     "boss": (
         "overview.view", "map.view", "shift.view", "equipment.view", "deployment.view", "attendance.view",
         "camera.view", "fuel.view", "fuel.request.decide", "cash.view", "cash.approve", "budget.approve",
         "production.view", "correction.decide", "people.view", "report.view", "report.export",
-        "chat.use", "executive.view",
+        "chat.use", "executive.view", "pay.approve",
     ),
     # ADD-37: the Site manager does what the Project Manager and the section supervisor did, site-wide.
     # Crew requests go straight to the Site manager (no request.escalate); a requester never decides
@@ -101,7 +110,8 @@ ROLE_PERMISSIONS: Final[Mapping[str, tuple[str, ...]]] = {
         "production.view", "production.record", "correction.request", "correction.decide", "field_report.create",
         "people.view", "report.view", "report.export", "settings.manage", "request.create", "request.decide",
         "inspection.record", "problem.resolve", "user.manage", "chat.use", "task.assign", "cost.record",
-        "income.record",
+        "income.record", "delivery.record", "delivery.receive", "kitchen.manage",
+        "pay.manage",
     ),
     "employee": (
         "deployment.view", "clock.self", "cash.view", "cash.request", "receipt.upload", "correction.request",
@@ -109,12 +119,17 @@ ROLE_PERMISSIONS: Final[Mapping[str, tuple[str, ...]]] = {
         "chat.use",
     ),
     "storekeeper": (
-        "equipment.view", "deployment.view", "fuel.view", "fuel.issue", "fuel.count", "field_report.create",
+        "equipment.view", "deployment.view", "fuel.view", "fuel.issue", "fuel.count", "kitchen.stores",
+        "field_report.create", "chat.use",
+    ),
+    "cashier": (
+        "fuel.view", "cash.view", "cash.release", "receipt.verify", "delivery.record", "pay.pay", "report.view",
         "chat.use",
     ),
-    "cashier": ("cash.view", "cash.release", "receipt.verify", "report.view", "chat.use"),
     # ADD-49: the gate guard only counts tipper trips per stockpile.
     "guard": ("trip.count",),
+    # additions.md §L: the cook plans meal needs, confirms what reaches the kitchen and records use.
+    "cook": ("kitchen.cook", "chat.use"),
     "platform_admin": (
         "camera.view", "platform.health", "platform.devices", "platform.tenants", "platform.audit", "platform.flags",
     ),

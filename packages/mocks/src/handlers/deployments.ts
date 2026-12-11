@@ -1,5 +1,6 @@
 import {
   CancelDeploymentRequest,
+  ChangeOperatorRequest,
   DepartDeploymentRequest,
   DeploymentStatus,
   EndPauseRequest,
@@ -11,6 +12,7 @@ import {
   type DeploymentEvent,
   type FieldError,
   type Measurement,
+  type OperatorPeriod,
   type Pause,
 } from "@mine360/schemas";
 import type { HttpHandler } from "msw/http";
@@ -27,8 +29,33 @@ import type { AuthedUser, MockContext, MockDb, MockDeploymentEvent } from "../ty
 export const ACTIVE_STATUSES: readonly Deployment["status"][] = ["released", "departed", "working", "paused", "finished"];
 
 const EVENT_ORDER: DeploymentEvent["kind"][] = [
-  "released", "departed", "work_started", "paused", "resumed", "fuel_added", "finished", "returned", "cancelled",
+  "released", "operator_changed", "departed", "work_started", "paused", "resumed", "fuel_added", "finished", "returned", "cancelled",
 ];
+
+interface OperatorChange {
+  from: { id: string; name: string };
+  to: { id: string; name: string };
+  reason: string;
+}
+
+/**
+ * ADD-76: each operator's period, from the release and the operator_changed events. The original
+ * operator is the first change's "from" (or the deployment's operator when nobody changed).
+ */
+export function operatorPeriods(db: MockDb, deployment: Deployment): OperatorPeriod[] {
+  const events = timelineOf(db, deployment.id);
+  const released = events.find((e) => e.kind === "released")?.occurred_at ?? deployment.planned_start_at;
+  const changes = events.filter((e) => e.kind === "operator_changed");
+  const first = (changes[0]?.payload as OperatorChange | undefined)?.from ?? deployment.operator;
+  const periods: OperatorPeriod[] = [{ operator: first, from: released, to: null, changed_by_name: null, reason: null }];
+  for (const e of changes) {
+    const change = e.payload as unknown as OperatorChange;
+    const last = periods.at(-1);
+    if (last) last.to = e.occurred_at;
+    periods.push({ operator: change.to, from: e.occurred_at, to: null, changed_by_name: e.reported_by_name ?? null, reason: change.reason });
+  }
+  return periods;
+}
 
 const harareClock = (iso: string) =>
   new Date(Date.parse(iso) + 2 * 3_600_000).toISOString().slice(11, 16);
@@ -324,6 +351,36 @@ export function deploymentHandlers(r: Router): HttpHandler[] {
       }
       addEvent(ctx, deployment, "released", ctx.clock().toISOString(), user);
       return created(deployment);
+    }),
+
+    /* ---------------------------------- operator change ----------------------------------- */
+    r.get("/deployments/:id/operators", { permission: "deployment.view" }, ({ ctx, params, user }) => {
+      const deployment = findDeployment(ctx.db(), user, params.id ?? "");
+      return ok(operatorPeriods(ctx.db(), deployment));
+    }),
+
+    // ADD-76: a new operator takes over mid-shift. The original operator and the handover time stay
+    // (an operator_changed event); nothing is overwritten in the history (INV-01/02).
+    r.post("/deployments/:id/operator-change", { permission: "deployment.actions" }, (req) => {
+      const { db, deployment } = withDeployment(req);
+      const input = parseBody(ChangeOperatorRequest, req.body);
+      requireStatus(deployment, ["released", "departed", "working", "paused"], "change the operator");
+      assertNotFuture(req.ctx, input.occurred_at, "occurred_at");
+      const periods = operatorPeriods(db, deployment);
+      notBefore(input.occurred_at, periods.at(-1)?.from, periods.length > 1 ? "the last operator change" : "the release");
+      const operator = db.people.find((p) => p.id === input.operator_id && p.role === "employee");
+      if (!operator) throw problem("VALIDATION_ERROR", "No such operator.", [{ field: "operator_id", message: "No such operator" }]);
+      if (operator.id === deployment.operator.id) throw problem("VALIDATION_ERROR", "That is the current operator.", [{ field: "operator_id", message: `${operator.name} already operates it` }]);
+      // INV-06: the new operator must not be booked on another active deployment.
+      const holder = db.deployments.find((d) => d.id !== deployment.id && ACTIVE_STATUSES.includes(d.status) && d.operator.id === operator.id);
+      if (holder) {
+        const message = `${operator.name} is in deployment ${holder.id} (${holder.primary_equipment.code}, ${holder.status}) until it returns`;
+        throw problem("BOOKING_CONFLICT", message, [{ field: "operator_id", message }]);
+      }
+      const change: OperatorChange = { from: deployment.operator, to: { id: operator.id, name: operator.name }, reason: input.reason.trim() };
+      addEvent(req.ctx, deployment, "operator_changed", new Date(input.occurred_at).toISOString(), req.user, { ...change });
+      deployment.operator = change.to;
+      return ok(deployment);
     }),
 
     /* -------------------------------------- cancel ---------------------------------------- */

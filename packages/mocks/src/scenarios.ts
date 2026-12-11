@@ -69,6 +69,7 @@ export function toFreshDay(db: MockDb): MockDb {
     taskPlans: Object.fromEntries(Object.entries(db.taskPlans).filter(([id]) => !removedDeployments.has(id))),
     tripCounts: db.tripCounts.filter((t) => !isToday(t.tapped_at)),
     washPlantRuns: db.washPlantRuns.filter((w) => w.date !== db.today),
+    cleanProduction: db.cleanProduction.filter((c) => c.planned_date !== db.today),
   };
 }
 

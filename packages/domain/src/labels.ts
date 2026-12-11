@@ -103,6 +103,14 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "platform.flags": "Platform feature flags (Mine360 team)",
   "trip.count": "Count tipper trips per stockpile",
   "executive.view": "Executive portal: day, week and month summaries",
+  "delivery.record": "Record goods delivered on site",
+  "delivery.receive": "Confirm goods received (not your own delivery record)",
+  "kitchen.manage": "Plan meals and keep the kitchen stores",
+  "pay.manage": "Keep pay terms, prepare pay runs and record pay",
+  "pay.approve": "Approve pay runs (not one you prepared)",
+  "pay.pay": "Pay salaries from site cash",
+  "kitchen.stores": "Receive and issue kitchen store stock",
+  "kitchen.cook": "Confirm kitchen receipts and record meals (cook)",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -112,6 +120,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   storekeeper: "Fuel Controller",
   cashier: "Cashier",
   guard: "Gate guard (trip counter)",
+  cook: "Cook",
   platform_admin: "Mine360 platform team",
 };
 
@@ -123,6 +132,7 @@ export const BUDGET_CATEGORY_LABELS: Record<BudgetCategory, string> = {
   ppe: "PPE",
   transport: "Transport",
   other: "Other",
+  salaries: "Salaries",
 };
 
 export const BUDGET_LINE_STATE_LABELS: Record<BudgetLineState, string> = {
@@ -156,3 +166,6 @@ export const EXCAVATOR_TASK_LABELS: Record<ExcavatorTaskKind, string> = {
 
 /** ADD-43: ore grade labels. */
 export const ORE_GRADE_LABEL_TEXT: Record<OreGradeLabel, string> = { high: "High grade", low: "Low grade" };
+
+/** ADD-62: the known charges on a cash request. */
+export const CASH_CHARGE_LABELS = { transport: "Transport", delivery: "Delivery", fees: "Fees", other: "Other charge" } as const;

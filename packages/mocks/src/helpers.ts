@@ -1,3 +1,4 @@
+import { deliveryStatus } from "./deliveries";
 import { addMoney, compareMoney, isZeroMoney, subtractMoney, zeroMoney, type Attendance, type CashRequest, type ClockEvent, type Deployment, type Page } from "@mine360/schemas";
 import { isSiteWide } from "./auth";
 import { harareDate, harareTime } from "./clock";
@@ -157,5 +158,6 @@ export function recomputeCash(request: CashRequest): CashRequest {
     else if (compareMoney(unexplained, zeroMoney(currency)) <= 0) state = "accounted";
     else state = "partially_accounted";
   }
-  return { ...request, verified, unexplained, state };
+  const next = { ...request, verified, unexplained, state, fulfilment: request.fulfilment ?? "cash_release", deliveries: request.deliveries ?? [] };
+  return { ...next, delivery_status: deliveryStatus(next) };
 }

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit
 from app.core.auth import AuthUser
+from app.core.clock import local_hhmm
 from app.core.errors import Problem, not_found
 from app.core.ids import new_id
 from app.core.scope import assert_section
@@ -294,13 +295,38 @@ async def my_assignment(session: AsyncSession, shift_id: str, user_id: str) -> C
 # --- crew tasks (#41) -----------------------------------------------------------------------------
 
 
-def task_view(row: CrewTask) -> CrewTaskOut:
+def task_timing(row: CrewTask, now: datetime) -> str:
+    """ADD-75: untimed, scheduled, in progress, overdue or done, from the clock."""
+    if row.done_at is not None:
+        return "done"
+    if row.starts_at is None or row.ends_at is None:
+        return "untimed"
+    if now < row.starts_at:
+        return "scheduled"
+    return "in_progress" if now < row.ends_at else "overdue"
+
+
+def task_view(row: CrewTask, now: datetime) -> CrewTaskOut:
     return CrewTaskOut(
         id=row.id, shift_id=row.shift_id, section_id=row.section_id,
         employee=PersonRef(id=row.employee_id, name=row.employee_name or "") if row.employee_id else None,
-        title=row.title, created_by_name=row.created_by_name, created_at=row.created_at, done_at=row.done_at,
+        title=row.title, location=row.location,
+        equipment=EquipmentRef(id=row.equipment_id, code=row.equipment_code or "") if row.equipment_id else None,
+        starts_at=row.starts_at, ends_at=row.ends_at, timing=task_timing(row, now),
+        created_by_name=row.created_by_name, created_at=row.created_at, done_at=row.done_at,
         done_by_name=row.done_by_name,
     )  # fmt: skip
+
+
+def task_label(row: CrewTask) -> str:
+    """ADD-75: "Grease the bucket pins (12:00–12:30, North pit, EX 01)"; an untimed task is just its title."""
+    times = f"{local_hhmm(row.starts_at)}–{local_hhmm(row.ends_at)}" if row.starts_at and row.ends_at else None
+    parts = [p for p in (times, row.location, row.equipment_code) if p]
+    return f"{row.title} ({', '.join(parts)})" if parts else row.title
+
+
+def _task_order(row: CrewTask) -> tuple[datetime, datetime]:
+    return (row.starts_at or row.created_at, row.created_at)
 
 
 async def _own_sections(session: AsyncSession, user_id: str) -> list[str]:
@@ -325,21 +351,23 @@ async def tasks_for_worker(session: AsyncSession, shift_id: str, user_id: str) -
     )
 
 
-async def list_tasks(session: AsyncSession, user: AuthUser, shift_id: str, section_id: str | None) -> list[CrewTaskOut]:
+async def list_tasks(
+    session: AsyncSession, user: AuthUser, shift_id: str, section_id: str | None, *, now: datetime
+) -> list[CrewTaskOut]:
     shift = await find_shift(session, user, shift_id)
     if user.role == "employee":
-        return [task_view(t) for t in await tasks_for_worker(session, shift.id, user.id)]
+        mine = await tasks_for_worker(session, shift.id, user.id)
+        return [task_view(t, now) for t in sorted(mine, key=_task_order)]
+    statement = select(CrewTask).where(CrewTask.shift_id == shift.id)
     if section_id is None:
-        raise Problem("VALIDATION_ERROR", "Choose a section.", [("section_id", "Required")])
-    assert_section(user, section_id)
-    rows = (
-        await session.execute(
-            select(CrewTask)
-            .where(CrewTask.shift_id == shift.id, CrewTask.section_id == section_id)
-            .order_by(CrewTask.created_at)
-        )
-    ).scalars()
-    return [task_view(t) for t in rows]
+        # ADD-75: site-wide roles may list every section's tasks ("Work happening now").
+        if not user.site_wide:
+            raise Problem("VALIDATION_ERROR", "Choose a section.", [("section_id", "Required")])
+    else:
+        assert_section(user, section_id)
+        statement = statement.where(CrewTask.section_id == section_id)
+    rows = (await session.execute(statement)).scalars()
+    return [task_view(t, now) for t in sorted(rows, key=_task_order)]
 
 
 async def create_task(
@@ -355,9 +383,46 @@ async def create_task(
         )
         if worker is None:
             raise Problem("VALIDATION_ERROR", "Choose someone in this section.", [("employee_id", "Not in this crew")])
+    # ADD-75: both times or neither, the finish after the start.
+    if (body.starts_at is None) != (body.ends_at is None):
+        field = "ends_at" if body.starts_at else "starts_at"
+        raise Problem(
+            "VALIDATION_ERROR",
+            "Give both times or neither.",
+            [(field, "Give both the start and the finish, or neither")],
+        )
+    if body.starts_at is not None and body.ends_at is not None and body.ends_at <= body.starts_at:
+        raise Problem("VALIDATION_ERROR", "The finish is before the start.", [("ends_at", "Must be after the start")])
+    machine: Equipment | None = None
+    if body.equipment_id:
+        machine = await session.get(Equipment, body.equipment_id)
+        if machine is None or machine.site_id != user.site_id:
+            raise Problem("VALIDATION_ERROR", "Choose a machine.", [("equipment_id", "Unknown machine")])
+    # ADD-75: one worker's timed tasks never overlap (each hour counts once).
+    if worker is not None and body.starts_at is not None and body.ends_at is not None:
+        clash = (
+            await session.execute(
+                select(CrewTask)
+                .where(
+                    CrewTask.employee_id == worker.id,
+                    CrewTask.done_at.is_(None),
+                    CrewTask.starts_at < body.ends_at,
+                    CrewTask.ends_at > body.starts_at,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if clash is not None:
+            raise Problem(
+                "BOOKING_CONFLICT",
+                f"{worker.name} already has a task then.",
+                [("starts_at", f'{worker.name} has "{clash.title}" at that time')],
+            )
     row = CrewTask(
         id=new_id(), tenant_id=user.tenant_id, shift_id=shift.id, section_id=body.section_id,
         employee_id=worker.id if worker else None, employee_name=worker.name if worker else None, title=body.title,
+        location=(body.location or "").strip() or None, equipment_id=machine.id if machine else None,
+        equipment_code=machine.code if machine else None, starts_at=body.starts_at, ends_at=body.ends_at,
         created_by_name=user.name, created_at=now,
     )  # fmt: skip
     session.add(row)
@@ -372,7 +437,7 @@ async def create_task(
         after={"title": body.title, "employee_id": body.employee_id},
     )  # fmt: skip
     await session.flush()
-    return task_view(row)
+    return task_view(row, now)
 
 
 async def complete_task(
@@ -396,7 +461,7 @@ async def complete_task(
         app=app, target_type="crew_task", target_id=row.id,
     )  # fmt: skip
     await session.flush()
-    return task_view(row)
+    return task_view(row, now)
 
 
 # --- checklists (ADD-18) --------------------------------------------------------------------------

@@ -132,6 +132,8 @@ export const DashboardSummary = z.object({
     .nullable(),
   requests_open: z.number().int().nonnegative(),
   problems_open: z.number().int().nonnegative(),
+  // CONTRACT-PROPOSAL (CQ-73): ADD-65 deliveries recorded on site and not yet checked by a Site manager.
+  deliveries_awaiting_receipt: z.number().int().nonnegative().nullish(),
   open_alerts: z.number().int().nonnegative(),
 });
 export type DashboardSummary = z.infer<typeof DashboardSummary>;

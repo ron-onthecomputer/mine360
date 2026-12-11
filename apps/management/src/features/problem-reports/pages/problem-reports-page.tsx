@@ -15,7 +15,7 @@ export function ProblemReportsPage() {
   const machines = useRememberedMachines(me?.id, equipment.data?.items);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Problem reports" description="Breakdowns, unsafe conditions, Safety stops and other problems. Reporting works without signal." />
+      <PageHeader title="Problem reports" />
       <section aria-labelledby="report-problem-title" className={panelClass("card", "flex flex-col gap-3")}>
         <h2 id="report-problem-title" className="text-lg font-medium">
           Report a problem

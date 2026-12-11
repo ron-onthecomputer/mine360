@@ -21,43 +21,88 @@ const text = (blob: Blob | undefined) => (blob ? blob.text() : Promise.resolve("
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("Overview", () => {
-  it("shows today's figures, each linked to its records, with expected and measured side by side", async () => {
+describe("Overview (ADD-82)", () => {
+  it("follows the day: readiness, five plans, work now, production and resources, then what needs action", async () => {
+    renderApp("/");
+    await signIn("manager");
+    await screen.findByRole("region", { name: "Today's readiness" });
+    const steps = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(steps.slice(0, 5)).toEqual(["1Today's readiness", "2Today's five plans", "3Work happening now", "4Production and resources", "5Needs your action"]);
+  });
+
+  it("shows readiness honestly: no invented weather, people and machines from the server", async () => {
+    renderApp("/");
+    await signIn("manager");
+    const weather = await screen.findByRole("region", { name: "Weather" });
+    // ADD-79: the demo's forecast is marked simulated; the point says "please confirm"; the Site manager's look is shown.
+    expect(await within(weather).findByText("Clear sky, haul roads dry")).toBeInTheDocument();
+    expect(await within(weather).findByText(/please confirm/)).toBeInTheDocument();
+    expect(weather).toHaveTextContent("Simulated");
+    const people = screen.getByRole("region", { name: "People" });
+    expect(within(people).getByRole("link", { name: /Attendance/ })).toHaveAttribute("href", "/shift/attendance");
+    const machines = screen.getByRole("region", { name: "Machines" });
+    expect(within(machines).getByRole("link", { name: "TT 02" })).toHaveAttribute("href", expect.stringContaining("/equipment/"));
+  });
+
+  it("shows the five plans with real records and says which are not set up (ADD-68)", async () => {
+    renderApp("/");
+    await signIn("manager");
+    const plans = await screen.findByRole("list", { name: "The five plans" });
+    const ore = within(plans).getByText("Ore day plan").closest("li") as HTMLElement;
+    expect(within(ore).getByText("Planned")).toBeInTheDocument();
+    expect(ore).toHaveTextContent("Tatenda Moyo");
+    const wash = within(plans).getByText("Wash plant").closest("li") as HTMLElement;
+    expect(within(wash).getByText("Recorded")).toBeInTheDocument();
+    // ADD-69/70 (additions.md Phase 4): the wash plant target and today's planned recovery are real records.
+    expect(wash).toHaveTextContent("520 t feed · 500 t processed (shift targets)");
+    const clean = within(plans).getByText("Clean production").closest("li") as HTMLElement;
+    expect(within(clean).getByText("Planned")).toBeInTheDocument();
+    expect(clean).toHaveTextContent("gold expected (estimate)");
+    // ADD-71 (Phase 7): today's lunch is planned from attendance and the stores.
+    const kitchen = within(plans).getByText("Kitchen").closest("li") as HTMLElement;
+    expect(within(kitchen).getByText("Planned")).toBeInTheDocument();
+    expect(kitchen).toHaveTextContent("Lunch 20 portions");
+    expect(kitchen).toHaveTextContent("Short: Beef: 1 kg short");
+    // ADD-74 (Phase 8): this week's pay run waits for an executive.
+    const salary = within(plans).getByText("Salary").closest("li") as HTMLElement;
+    expect(salary.querySelector('[data-status="planned"]')).toHaveTextContent("Planned"); // a word, not colour alone
+    // The monthly line is pro rata by the month's days, so the total depends on today's month.
+    expect(salary).toHaveTextContent(/\$\d+\.\d{2} due/);
+    expect(salary).toHaveTextContent("4 employee(s) have no pay terms");
+  });
+
+  it("shows output and fuel with plan, estimate and measurement apart (INV-11, INV-18)", async () => {
     renderApp("/");
     await signIn("manager");
     const output = await screen.findByRole("region", { name: "Output today" });
     expect(within(output).getByText("Expected")).toBeInTheDocument();
     expect(within(output).getByText("Measured")).toBeInTheDocument();
-    expect(within(output).getByText(/520\s?t/)).toBeInTheDocument(); // EX 01 measured; never merged with the plan
-
-    const cash = screen.getByRole("region", { name: "Cash needing explanation" });
-    expect(within(cash).getByText("Released cash without receipts or change")).toBeInTheDocument();
-    expect(within(cash).getByRole("link", { name: /Requests with a balance/ })).toHaveAttribute("href", "/cash?filter=unexplained");
-    expect(within(screen.getByRole("region", { name: "Fuel concerns" })).getByRole("link")).toHaveAttribute("href", "/fuel");
-    const machines = screen.getByRole("region", { name: "Machines by state" });
-    expect(within(machines).getByRole("link", { name: /Live Map/ })).toHaveAttribute("href", "/map");
-    expect(within(within(machines).getByRole("list", { name: "Machine counts" })).getByText("No signal")).toBeInTheDocument();
-    // #10: every machine opens to its evidence.
-    expect(within(machines).getByRole("link", { name: /^EX 01:/ })).toHaveAttribute("href", expect.stringContaining("/equipment/shift-work?deployment="));
+    expect(within(output).getByText(/520\s?t/)).toBeInTheDocument();
+    const fuel = screen.getByRole("region", { name: "Fuel" });
+    const today = await within(fuel).findByLabelText("Fuel today");
+    expect(today).toHaveTextContent("Planned (L)");
+    expect(today).toHaveTextContent("Issued (L)");
+    expect(today).toHaveTextContent("Used (L) · estimate");
   });
 
-  it("lists today's deployments with the release → departure gap and every departure source", async () => {
+  it("lists work happening now with scheduled hours and the release → departure gap with every source", async () => {
     renderApp("/");
     await signIn("manager");
-    const panel = await screen.findByRole("region", { name: "Today's deployments" });
+    const panel = await screen.findByRole("region", { name: "Work happening now" });
     const ex01 = (await within(panel).findByRole("link", { name: "EX 01" })).closest("tr") as HTMLElement;
     await waitFor(() => expect(ex01).toHaveTextContent("Released 07:00 → departed 07:18 · gap 18 min"));
     expect(within(ex01).getByText("Camera")).toBeInTheDocument();
     expect(within(ex01).getByText(/Manual · by Farai Ncube/)).toBeInTheDocument();
   });
 
-  it("shows the latest alerts with links into this app", async () => {
+  it("puts what needs action last but flags critical problems at the top, each count opening its list", async () => {
     renderApp("/");
     await signIn("manager");
-    const alerts = await screen.findByRole("region", { name: "Latest alerts" });
-    const link = await within(alerts).findByRole("link", { name: "EX 02 departure confirmed by GPS only" }).catch(() => null);
-    const anyLink = link ?? within(alerts).getAllByRole("link")[0];
-    expect(anyLink?.getAttribute("href")).toMatch(/^\/(cash|map|equipment|cameras|fuel|production|people|reports)/);
+    expect(await screen.findByRole("link", { name: /critical problems? needs? you/ })).toHaveAttribute("href", "#needs-action");
+    const action = screen.getByRole("region", { name: "Needs your action" });
+    expect(within(action).getByRole("region", { name: "Needs attention" })).toBeInTheDocument();
+    const waiting = within(action).getByRole("list", { name: "Records and requests waiting for you" });
+    expect(within(waiting).getByRole("link", { name: /Missing receipts/ })).toHaveAttribute("href", "/cash?filter=unexplained");
   });
 });
 

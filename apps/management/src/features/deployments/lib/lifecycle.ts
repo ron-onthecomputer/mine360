@@ -31,6 +31,7 @@ export const EVENT_LABELS: Record<DeploymentEvent["kind"], string> = {
   finished: "Finished",
   returned: "Returned",
   cancelled: "Cancelled",
+  operator_changed: "Operator changed",
 };
 
 const byTime = (a: DeploymentEvent, b: DeploymentEvent) => a.occurred_at.localeCompare(b.occurred_at);

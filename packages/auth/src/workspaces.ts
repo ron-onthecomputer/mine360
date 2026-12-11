@@ -38,7 +38,8 @@ export const ONE_LINK = env.VITE_CLIENT_APP === "portal";
  * the Executive portal.
  */
 export const WORKSPACES: Record<WorkspaceId, Workspace> = {
-  employee: { id: "employee", name: "Employee", roles: ["employee", "guard"], url: url("employee") },
+  // additions.md §L (CQ-85): the cook works in the Employee app, like the gate guard.
+  employee: { id: "employee", name: "Employee", roles: ["employee", "guard", "cook"], url: url("employee") },
   supervisor: { id: "supervisor", name: "Supervisor", roles: [], url: url("supervisor") },
   management: { id: "management", name: "Management", roles: ["site_manager", "storekeeper", "cashier"], url: url("management") },
   executive: { id: "executive", name: "Executive", roles: ["boss"], url: url("executive") },
@@ -58,5 +59,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   storekeeper: "Fuel Controller",
   cashier: "Cashier",
   guard: "Gate guard",
+  cook: "Cook",
   platform_admin: "Mine360 platform team",
 };

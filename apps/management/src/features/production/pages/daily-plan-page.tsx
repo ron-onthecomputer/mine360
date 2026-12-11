@@ -108,7 +108,6 @@ export function DailyPlanPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Daily plan"
-        description="The geologist's grading, the day's fuel and tonnes, and the gold to expect: tonnes × grade. A week is the sum of its days."
         actions={<DayPicker date={date} onChange={setDate} />}
       />
       {failed ? (

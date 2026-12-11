@@ -12,18 +12,21 @@ from app.core.deps import ClockDep, SessionDep
 from app.core.idempotency import IdempotencyDep
 from app.core.pagination import Page, PageParamsDep
 from app.core.types import UtcDateTime
-from app.modules.fuel import service
+from app.modules.fuel import pricing, service
 from app.modules.fuel.schemas import (
     CreateFuelCountRequest,
     CreateFuelMovementRequest,
     CreateFuelRequestRequest,
     FuelMovementOut,
+    FuelPriceInput,
+    FuelPriceOut,
     FuelReceivedRequest,
     FuelReconRow,
     FuelRequestDecisionRequest,
     FuelRequestOut,
     FuelRequestState,
     FuelTankOut,
+    TankStockValue,
 )
 
 router = APIRouter(tags=["fuel"])
@@ -177,3 +180,39 @@ async def confirm_received(
 ) -> FuelRequestOut:
     result = await service.confirm_received(session, user, request_id, body, now=clock.now(), app=client_app(request))
     return await idem.commit(session, result)
+
+
+# --- prices and stock value (additions.md §L, CQ-84) ---------------------------------------------
+
+PriceVerifier = Annotated[AuthUser, Depends(require_permission("receipt.verify"))]
+
+
+@router.post(
+    "/fuel/movements/{movement_id}/prices", response_model=FuelPriceOut, status_code=status.HTTP_201_CREATED,
+    summary="A delivery's price from its quotation or invoice",
+)  # fmt: skip
+async def record_price(
+    movement_id: str, body: FuelPriceInput, request: Request, user: FuelIssuer, session: SessionDep,
+    clock: ClockDep, idem: IdempotencyDep,
+) -> FuelPriceOut:  # fmt: skip
+    result = await pricing.record_price(session, user, movement_id, body, now=clock.now(), app=client_app(request))
+    return await idem.commit(session, result)
+
+
+@router.post(
+    "/fuel/prices/{price_id}/verify", response_model=FuelPriceOut,
+    summary="The cashier checks the price against the document (not the recorder)",
+)  # fmt: skip
+async def verify_price(
+    price_id: str, request: Request, user: PriceVerifier, session: SessionDep, clock: ClockDep, idem: IdempotencyDep
+) -> FuelPriceOut:
+    result = await pricing.verify_price(session, user, price_id, now=clock.now(), app=client_app(request))
+    return await idem.commit(session, result)
+
+
+@router.get(
+    "/fuel/stock-value", response_model=list[TankStockValue],
+    summary="What is in each tank, oldest delivery first, at its price",
+)  # fmt: skip
+async def stock_value(user: FuelViewer, session: SessionDep) -> list[TankStockValue]:
+    return await pricing.stock_value(session, user)

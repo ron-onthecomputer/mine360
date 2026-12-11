@@ -1,4 +1,4 @@
-import { problemMessage, useCameras, useCorrections, useDeployment, useDeploymentEstimates, useDeploymentTimeline } from "@mine360/api-client";
+import { problemMessage, useCameras, useCorrections, useDeployment, useDeploymentEstimates, useDeploymentTimeline, useOperatorPeriods } from "@mine360/api-client";
 import { RequestCorrectionDialog, usePermission, type CorrectableField } from "@mine360/auth";
 import type { Deployment, DeploymentEvent } from "@mine360/schemas";
 import { formatHarare, formatQty } from "@mine360/domain";
@@ -49,6 +49,28 @@ function CameraProblem({ code }: { code: string }) {
         Camera figures stop at the last frame. No delay alerts are raised for {code} while the camera is down.
       </AlertDescription>
     </Alert>
+  );
+}
+
+/** ADD-76: each operator's time on the machine, oldest first; only shown once someone took over. */
+function Operators({ deploymentId }: { deploymentId: string }) {
+  const periods = useOperatorPeriods(deploymentId);
+  if (!periods.data || periods.data.length < 2) return null;
+  return (
+    <section aria-labelledby="operators-heading" className="flex flex-col gap-2">
+      <h2 id="operators-heading" className="text-lg font-medium">
+        Operators
+      </h2>
+      <ol className="flex flex-col gap-1 text-sm">
+        {periods.data.map((p) => (
+          <li key={`${p.operator.id}-${p.from}`}>
+            <span className="font-semibold">{p.operator.name}</span>: {formatHarare(p.from)} – {p.to ? formatHarare(p.to) : "now"}
+            {p.changed_by_name ? ` · change recorded by ${p.changed_by_name}` : " · at release"}
+            {p.reason ? ` — "${p.reason}"` : ""}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -108,6 +130,8 @@ export function DeploymentDetailPage() {
       {timeline.isSuccess ? <ActionBar deployment={d} events={events} /> : null}
       <RecordOutput deployment={d} events={events} />
       <CameraProblem code={d.primary_equipment.code} />
+
+      <Operators deploymentId={d.id} />
 
       <section aria-labelledby="timeline-heading" className="flex flex-col gap-3">
         <h2 id="timeline-heading" className="text-lg font-medium">

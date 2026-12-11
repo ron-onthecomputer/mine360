@@ -16,6 +16,7 @@ import {
   type CsvColumn,
 } from "@mine360/ui";
 import { CalendarXIcon, CircleCheckIcon, CircleDashedIcon, HardHatIcon, LogOutIcon, CircleXIcon, ClockIcon, DownloadIcon, PlaneIcon, TriangleAlertIcon } from "lucide-react";
+import { Link } from "react-router";
 import { useMemo } from "react";
 import { ClockTime } from "../../shared/components/clock-time";
 import { PeriodPicker } from "../../shared/components/period-picker";
@@ -177,12 +178,41 @@ function TodayAttendance() {
 }
 
 /**
- * People (Project Manager duty "checks attendance and employee performance"): today's attendance
- * with clock-ins and mismatches, and each employee's figures for a period. Camera estimates and
- * measured output stay separate (INV-11); CSV starts with the period and limit (INV-26).
+ * People (ADD-84: under Setup): who is on duty today, attendance and clock-ins, and the accounts.
+ * Team performance moved to Reports.
  */
 export function PeoplePage() {
   const me = useMe();
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="People" />
+      <section aria-labelledby="today-attendance-title" className="flex flex-col gap-3">
+        <h2 id="today-attendance-title" className="text-lg font-medium">
+          On duty and attendance
+        </h2>
+        <TodayAttendance />
+      </section>
+      <RequirePermission perm={["user.manage", "user.manage.crew"] as const}>
+        <section aria-labelledby="accounts-title" className="flex flex-col gap-3">
+          <h2 id="accounts-title" className="text-lg font-medium">
+            Accounts
+          </h2>
+          {me ? <AccountsPanel meId={me.id} mySectionIds={me.section_ids} /> : null}
+        </section>
+      </RequirePermission>
+      <p className="text-sm text-muted-foreground">
+        Each employee's figures for a period are in <Link to="/reports/team" className="font-medium underline underline-offset-4">Reports › Team performance</Link>.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Team performance (moved from People to Reports, ADD-84): each employee's figures for a period.
+ * Camera estimates and measured output stay separate (INV-11); CSV starts with the period and
+ * limit (INV-26).
+ */
+export function TeamPerformance() {
   const [period, setPeriod] = usePeriodParam(7);
   const params = useMemo(() => periodToParams(period), [period]);
   const performance = usePeoplePerformance({ ...params, limit: 200 });
@@ -247,21 +277,7 @@ export function PeoplePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="People" description="Attendance, clock-ins and each employee's shift performance." />
-      <section aria-labelledby="today-attendance-title" className="flex flex-col gap-3">
-        <h2 id="today-attendance-title" className="text-lg font-medium">
-          On duty and attendance
-        </h2>
-        <TodayAttendance />
-      </section>
-      <RequirePermission perm={["user.manage", "user.manage.crew"] as const}>
-        <section aria-labelledby="accounts-title" className="flex flex-col gap-3">
-          <h2 id="accounts-title" className="text-lg font-medium">
-            Accounts
-          </h2>
-          {me ? <AccountsPanel meId={me.id} mySectionIds={me.section_ids} /> : null}
-        </section>
-      </RequirePermission>
+      <PageHeader title="Team performance" />
       <section aria-labelledby="performance-title" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="performance-title" className="flex flex-wrap items-center gap-2 text-lg font-medium">

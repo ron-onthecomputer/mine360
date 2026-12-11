@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  useAttendance,
   useCancelDeploymentMutation,
+  useChangeOperatorMutation,
   useDepartDeploymentMutation,
   useEndPauseMutation,
   useFinishDeploymentMutation,
@@ -13,6 +15,7 @@ import {
 import { harareLocalToIso, harareNowLocal } from "@mine360/domain";
 import {
   CancelForm,
+  ChangeOperatorForm,
   DepartForm,
   FinishForm,
   FuelAddedForm,
@@ -526,6 +529,58 @@ export function CancelDialog({ deployment, onClose }: ActionDialogBaseProps) {
     >
       <FormRow id="cancel-reason" label="Reason for cancelling" error={errors.reason?.message}>
         <Textarea rows={2} {...fieldAria("cancel-reason", errors.reason?.message)} {...form.register("reason")} />
+      </FormRow>
+    </ActionDialog>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Change the operator (ADD-76)                                                                */
+/* ------------------------------------------------------------------------------------------ */
+
+/**
+ * A new operator takes over mid-shift. The original operator and the handover time stay on the
+ * timeline (INV-01/02); a busy operator is refused on the field (409 BOOKING_CONFLICT, INV-06).
+ */
+export function ChangeOperatorDialog({ deployment, onClose }: ActionDialogBaseProps) {
+  const crew = useAttendance(deployment.shift_id, { limit: 200 });
+  const form = useForm<ChangeOperatorForm>({ resolver: zodResolver(ChangeOperatorForm), defaultValues: { operator_id: "", occurred_at: harareNowLocal(), reason: "" } });
+  const { errors, isSubmitting } = form.formState;
+  const mutation = useChangeOperatorMutation();
+  const action = useActionSubmit({ setError: form.setError, fields: ["operator_id", "occurred_at", "reason"] });
+  const onSubmit = form.handleSubmit(async (v) => {
+    const variables = { deploymentId: deployment.id, body: { operator_id: v.operator_id, occurred_at: harareLocalToIso(v.occurred_at), reason: v.reason.trim() } };
+    const saved = await action.run(variables, (key) => mutation.mutateAsync({ ...variables, idempotencyKey: key }));
+    if (saved) done(`${saved.operator.name} now operates ${deployment.primary_equipment.code}; ${deployment.operator.name}'s time is kept`, onClose);
+  });
+  const options = (crew.data?.items ?? []).filter((a) => a.employee.id !== deployment.operator.id);
+  return (
+    <ActionDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`Change the operator: ${deployment.primary_equipment.code}`}
+      description={`${deployment.operator.name} hands over. Their time on the machine stays on the record.`}
+      submitLabel="Change the operator"
+      onSubmit={onSubmit}
+      isSubmitting={isSubmitting}
+      state={action.state}
+      failure={action.failure}
+    >
+      <FormRow id="op-new" label="New operator" error={errors.operator_id?.message}>
+        <NativeSelect className="w-full" {...fieldAria("op-new", errors.operator_id?.message, true)} {...form.register("operator_id")}>
+          <NativeSelectOption value="">{crew.isPending ? "Loading crew…" : "Choose…"}</NativeSelectOption>
+          {options.map((a) => (
+            <NativeSelectOption key={a.employee.id} value={a.employee.id} disabled={a.status === "absent" || a.status === "leave"}>
+              {a.employee.name} ({a.status ?? "not marked"})
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </FormRow>
+      <FormRow id="op-at" label="Handed over at" hint={TIME_HINT} error={errors.occurred_at?.message}>
+        <Input type="datetime-local" {...fieldAria("op-at", errors.occurred_at?.message, true)} {...form.register("occurred_at")} />
+      </FormRow>
+      <FormRow id="op-reason" label="Why the operator changes" error={errors.reason?.message}>
+        <Textarea rows={2} {...fieldAria("op-reason", errors.reason?.message, true)} {...form.register("reason")} />
       </FormRow>
     </ActionDialog>
   );

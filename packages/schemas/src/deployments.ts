@@ -45,6 +45,8 @@ export const DEPLOYMENT_EVENT_KINDS = [
   "finished",
   "returned",
   "cancelled",
+  // CONTRACT-PROPOSAL (CQ-75): ADD-76 the operator changed mid-shift; payload {from, to, reason}.
+  "operator_changed",
 ] as const;
 export const DeploymentEventKind = z.enum(DEPLOYMENT_EVENT_KINDS);
 export type DeploymentEventKind = z.infer<typeof DeploymentEventKind>;
@@ -147,6 +149,30 @@ export type DepartDeploymentRequest = z.infer<typeof DepartDeploymentRequest>;
 
 /** POST /deployments/{id}/start and /return */
 export const OccurredAtRequest = z.object({ occurred_at: IsoDateTime });
+
+/**
+ * ADD-76: POST /deployments/{id}/operator-change. The original operator and the handover time are
+ * kept (an "operator_changed" event); the deployment's operator becomes the new one.
+ */
+// CONTRACT-PROPOSAL (CQ-75)
+export const ChangeOperatorRequest = z.object({
+  operator_id: Id,
+  occurred_at: IsoDateTime,
+  reason: z.string().trim().min(1).max(300),
+});
+export type ChangeOperatorRequest = z.infer<typeof ChangeOperatorRequest>;
+
+/** ADD-76: GET /deployments/{id}/operators — each operator's period, oldest first; the last is open. */
+// CONTRACT-PROPOSAL (CQ-75)
+export const OperatorPeriod = z.object({
+  operator: z.object({ id: Id, name: z.string() }),
+  from: IsoDateTime,
+  to: IsoDateTime.nullable(),
+  /** Who recorded the change that started this period; null for the operator at release. */
+  changed_by_name: z.string().nullable(),
+  reason: z.string().nullable(),
+});
+export type OperatorPeriod = z.infer<typeof OperatorPeriod>;
 export type OccurredAtRequest = z.infer<typeof OccurredAtRequest>;
 export const StartWorkRequest = OccurredAtRequest;
 export type StartWorkRequest = OccurredAtRequest;

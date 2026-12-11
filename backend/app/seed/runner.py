@@ -14,7 +14,7 @@ from app.core.db import Base, Database
 from app.core.logging import get_logger
 from app.core.storage import LocalStorage
 from app.modules.identity.models import Tenant
-from app.seed import operations, platform, riverbed
+from app.seed import additions, operations, platform, riverbed
 from app.seed import planning as planning_seed
 from app.seed import stockpiles as stockpiles_seed
 from app.seed.riverbed import SeedClock
@@ -32,6 +32,11 @@ AREAS: list[tuple[str, Callable[[AsyncSession, SeedClock], Awaitable[None]]]] = 
     ("cash", operations.seed_cash),
     ("stockpiles", stockpiles_seed.seed_stockpiles),
     ("production_and_corrections", operations.seed_production),
+    ("wash_plant", additions.seed_wash_plant),
+    ("hire", additions.seed_hire),
+    ("kitchen", additions.seed_kitchen),
+    ("payroll", additions.seed_payroll),
+    ("weather", additions.seed_weather),
     ("field_work", operations.seed_field),
     ("crew", operations.seed_crew),
     ("finance", operations.seed_finance),

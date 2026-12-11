@@ -3,8 +3,16 @@
  * machines and records for realism. All times are built from the mock clock's Harare date, so
  * "today" is always today. Names, phones and emails are fictional; password "demo" is mocks only.
  */
+import { moneyCheck } from "./fuel-pricing";
+import type { MockCleanProduction, MockWashPlantTarget } from "./wash-plant";
+import type { MockHireEntry, MockHireMoney } from "./hire";
+import type { MockKitchenItem, MockKitchenMovement, MockMealPlan } from "./kitchen";
+import { snapshotRun } from "./payroll";
+import { assessApproval } from "./approvals";
 import { HISTORY_DAYS, HISTORY_OUTPUT, historyIssuedLitres, historyPlanLitres } from "./history";
 import type {
+  HireAgreement,
+  PayTerms,
   Stockpile,
   WashPlantRun,
   BudgetCategory,
@@ -52,6 +60,8 @@ export const SEED_IDS = {
   sectionNorth: "sec_north",
   sectionSouth: "sec_south",
   boss: "usr_simba",
+  /** ADD-61: a second executive, so a request above the limit can get two different approvals. */
+  boss2: "usr_ruvimbo",
   pm: "usr_tatenda",
   supervisor: "usr_farai",
   supervisorSouth: "usr_blessing",
@@ -142,7 +152,7 @@ function lcg(seed: number) {
 }
 
 const usd = (amount: string): Money => ({ amount, currency: "USD" });
-const CATEGORY_NAMES: Record<BudgetCategory, string> = { fuel: "Fuel", food: "Food", parts: "Parts", ppe: "PPE", transport: "Transport", other: "Other" };
+const CATEGORY_NAMES: Record<BudgetCategory, string> = { fuel: "Fuel", food: "Food", parts: "Parts", ppe: "PPE", transport: "Transport", other: "Other", salaries: "Salaries" };
 
 function receiptImage(label: string): string {
   const svg =
@@ -157,7 +167,25 @@ function receiptImage(label: string): string {
 /* Seed                                                                                       */
 /* ------------------------------------------------------------------------------------------ */
 
+/** CQ-72: every seeded cash request gets its version and approval status (ADD-60). */
+function withApprovals(db: MockDb): MockDb {
+  const idOf = (name: string) => db.people.find((p) => p.name === name)?.id ?? name;
+  for (const request of db.cashRequests) {
+    request.version = 1;
+    request.supplier ??= null;
+    const given = request.events
+      .filter((e) => e.kind === "approved" && e.actor_name !== "System")
+      .map((e) => ({ by_id: idOf(e.actor_name), by_name: e.actor_name, at: e.occurred_at, version: 1 }));
+    request.approval = assessApproval(db, request, given);
+  }
+  return db;
+}
+
 export function createSeed(clock: Clock): MockDb {
+  return withApprovals(buildSeed(clock));
+}
+
+function buildSeed(clock: Clock): MockDb {
   const now = clock();
   const today = harareDate(now);
   const yesterday = addDays(today, -1);
@@ -180,6 +208,8 @@ export function createSeed(clock: Clock): MockDb {
   const people: Person[] = [
     // Demo users: one per role.
     { id: ids.boss, name: "Simba Mutasa", role: "boss", section_ids: allSections, job: "Owner", login: login("boss", 1) },
+    // ADD-61: a second executive (any two executives approve above the limit; no lead executive).
+    { id: ids.boss2, name: "Ruvimbo Sithole", role: "boss", section_ids: allSections, job: "Director", login: login("boss2", 9) },
     // ADD-37: one Site manager role replaces the Project Manager and the section supervisor. Farai is
     // a second Site manager, so a request one makes can be decided by the other (INV-21).
     { id: ids.pm, name: "Tatenda Moyo", role: "site_manager", section_ids: allSections, job: "Site manager", login: login("manager", 2) },
@@ -190,6 +220,8 @@ export function createSeed(clock: Clock): MockDb {
     { id: ids.admin, name: "Tendai Mhlanga", role: "platform_admin", section_ids: [], job: "Mine360 platform team", login: login("admin", 7) },
     // ADD-49: the gate guard counts tipper trips per stockpile.
     { id: "usr_kudzai", name: "Kudzai Nhamo", role: "guard", section_ids: allSections, job: "Gate guard", login: login("guard", 8) },
+    // additions.md §L (CQ-85): the cook records meals in the Employee app.
+    { id: "usr_rudo", name: "Rudo Chikwanha", role: "cook", section_ids: allSections, job: "Cook", login: login("cook", 10) },
     // Other staff (no sign-in).
     { id: ids.supervisorSouth, name: "Blessing Zulu", role: "site_manager", section_ids: allSections, job: "Site manager" },
     { id: "usr_tafadzwa", name: "Tafadzwa Chirwa", role: "employee", section_ids: [ids.sectionNorth], job: "Loader operator" },
@@ -512,6 +544,10 @@ export function createSeed(clock: Clock): MockDb {
       fuelMovements.push(mv(`fm_h${d}_${slug}`, "issue", litres, harareTime(addDays(today, -d), issueTimes[i] ?? "07:10"), code, null, `Issue slip ${900 + d * 10 + i}`));
     });
   }
+  // additions.md §L (CQ-84): the stock in the tank before the week's delivery came in an earlier delivery,
+  // so every litre has a supplier price (oldest delivery first).
+  const historyIssued = fuelMovements.filter((m) => m.kind === "issue" && m.occurred_at < y("18:00")).reduce((s, m) => s + m.litres, 0);
+  fuelMovements.unshift(mv("fm_delivery_open", "delivery", 2000 + historyIssued, harareTime(addDays(today, -10), "09:00"), null, null, "Delivery note DN-87120"));
   // The book balance follows the last dip count (yesterday 18:00): only issues after it reduce it.
   const issuedFromMain = fuelMovements
     .filter((m) => m.tank_id === ids.mainTank && m.kind === "issue" && m.occurred_at > y("18:00"))
@@ -610,6 +646,8 @@ export function createSeed(clock: Clock): MockDb {
         line("bl_parts", "parts", "400.00", "approved"),
         line("bl_ppe", "ppe", "150.00", "pending"),
         line("bl_transport", "transport", "100.00", "rejected", "Use the site truck for collections"),
+        // additions.md §L: salaries are paid by pay runs from this line.
+        line("bl_salaries", "salaries", "500.00", "approved"),
       ],
     },
   ];
@@ -791,6 +829,121 @@ export function createSeed(clock: Clock): MockDb {
   const washPlantRuns: WashPlantRun[] = [
     { id: "wr_y", date: yesterday, source_pile: { ...HG1, grade: "high" }, tonnes_fed: 470, hours_run: 8.5, gold_g: 31, missing_reason: null, note: null, recorded_by_name: "Tatenda Moyo", recorded_at: y("18:35") },
     { id: "wr_today", date: today, source_pile: { ...HG1, grade: "high" }, tonnes_fed: 520, hours_run: 9.5, gold_g: 36, missing_reason: null, note: "Trommel screen changed at 11:00", recorded_by_name: "Tatenda Moyo", recorded_at: t("18:05") },
+  ];
+
+  // additions.md Phase 4 (CQ-74): the plant's figures start from our defaults (§F), not yet
+  // confirmed; loading capacity and stoppages are not configured. Today's day shift has a target.
+  const washPlantSettings = { throughput_tph: 50, loading_capacity_tph: null, planned_stoppage_h: null, recovery_pct: 85, version: 1, updated_by_name: null, updated_at: null };
+  const washPlantTargets: MockWashPlantTarget[] = [
+    {
+      shift_id: shiftIdFor(today), date: today, pile: { ...HG1, grade: "high" }, planned_feed_t: 520, planned_processed_t: 500,
+      note: "HG-1 holds ore from before the gate count started", limiting_factor: "stockpile", max_processable_t: 0,
+      set_by_name: "Tatenda Moyo", set_at: y("17:40"),
+    },
+  ];
+  // ADD-70: yesterday's run was recovered, cleaned and handed over; today's is planned.
+  const cleanProduction: MockCleanProduction[] = [
+    {
+      id: "cp_y", planned_date: yesterday, planned_start_at: y("18:40"), people: [{ id: "usr_tatenda", name: "Tatenda Moyo" }, { id: "usr_farai", name: "Farai Ncube" }],
+      run_ids: ["wr_y"], source_material: "Sluice concentrate from HG-1", started_at: y("18:45"), finished_at: y("20:10"), interruptions: null,
+      weighings: [
+        { id: "cw_y_conc", kind: "concentrate", quantity: 3.8, unit: "kg", method: "Platform scale", place: "Gold room", evidence: null, weighed_by_name: "Tatenda Moyo", weighed_by_id: "usr_tatenda", weighed_at: y("19:20"), verified_by_name: "Farai Ncube", verified_at: y("19:25") },
+        { id: "cw_y_gold", kind: "gold_recovered", quantity: 31, unit: "g", method: "Smelt house scale (sealed)", place: "Gold room", evidence: "Scale slip GR-0412", weighed_by_name: "Tatenda Moyo", weighed_by_id: "usr_tatenda", weighed_at: y("19:50"), verified_by_name: "Farai Ncube", verified_at: y("19:55") },
+        { id: "cw_y_clean", kind: "cleaned_gold", quantity: 30.2, unit: "g", method: "Smelt house scale (sealed)", place: "Gold room", evidence: "Scale slip GR-0413", weighed_by_name: "Farai Ncube", weighed_by_id: "usr_farai", weighed_at: y("20:05"), verified_by_name: "Tatenda Moyo", verified_at: y("20:08") },
+      ],
+      handover: { released_by_name: "Tatenda Moyo", received_by: { id: "usr_farai", name: "Farai Ncube" }, handed_at: y("20:30"), destination: "Gold room safe" },
+      explanation: null, planned_by_name: "Tatenda Moyo", created_at: y("17:45"),
+    },
+    {
+      id: "cp_today", planned_date: today, planned_start_at: t("18:30"), people: [{ id: "usr_tatenda", name: "Tatenda Moyo" }, { id: "usr_farai", name: "Farai Ncube" }],
+      run_ids: ["wr_today"], source_material: "Sluice concentrate from HG-1", started_at: null, finished_at: null, interruptions: null,
+      weighings: [], handover: null, explanation: null, planned_by_name: "Tatenda Moyo", created_at: t("06:30"),
+    },
+  ];
+
+  // additions.md Phase 6 (CQ-76): FL 01 is hired by the hour (ADD-78). Two days of time; the older one
+  // is verified and invoiced, part paid; yesterday's waits for a second person to verify it.
+  const hireAgreements: HireAgreement[] = [
+    {
+      id: "hire_fl01", equipment: { id: ids.fl01, code: "FL 01" }, supplier: "Chitungwiza Plant Hire", reference: "CPH-HA-2026-031",
+      document: "Signed agreement, site office file H-03", starts_on: addDays(today, -10), ends_on: null, rate: { amount: "45.00", currency: "USD" },
+      rate_basis: "hourly", rate_basis_note: null, minimum_hours_per_day: 6, standby_rule: "part_rate", standby_pct: 50, breakdown_rule: "not_charged",
+      overtime_rule: "Hours after 18:00 at 1.5 × the rate, claimed by the owner on the invoice", fuel_by: "site", maintenance_by: "owner",
+      opening_meter_h: 4120, closing_meter_h: null, status: "active", created_by_name: "Tatenda Moyo", created_at: harareTime(addDays(today, -10), "08:00"),
+    },
+  ];
+  const twoDaysAgo = addDays(today, -2);
+  const hireEntries: MockHireEntry[] = [
+    {
+      id: "hte_fl01_d2", agreement_id: "hire_fl01", date: twoDaysAgo, meter_start_h: 4172, meter_end_h: 4181, working_h: 7, standby_h: 2, breakdown_h: 0, note: null,
+      recorded_by_name: "Farai Ncube", recorded_by_id: "usr_farai", recorded_at: harareTime(twoDaysAgo, "18:10"),
+      verified_by_name: "Tatenda Moyo", verified_at: harareTime(twoDaysAgo, "18:40"),
+    },
+    {
+      id: "hte_fl01_y", agreement_id: "hire_fl01", date: yesterday, meter_start_h: 4181, meter_end_h: 4188, working_h: 3, standby_h: 0, breakdown_h: 4,
+      note: "Hydraulic hose burst at 10:00; owner's mechanic fixed it by 14:00", recorded_by_name: "Farai Ncube", recorded_by_id: "usr_farai",
+      recorded_at: y("18:15"), verified_by_name: null, verified_at: null,
+    },
+  ];
+  const hireMoney: MockHireMoney[] = [
+    { id: "hinv_fl01_1", agreement_id: "hire_fl01", kind: "invoice", reference: "CPH-INV-0412", date: yesterday, amount: { amount: "360.00", currency: "USD" }, recorded_by_name: "Tatenda Moyo", recorded_at: y("12:00") },
+    { id: "hpay_fl01_1", agreement_id: "hire_fl01", kind: "payment", reference: "Bank transfer CBZ-778812", date: yesterday, amount: { amount: "200.00", currency: "USD" }, recorded_by_name: "Tatenda Moyo", recorded_at: y("15:30") },
+  ];
+
+  // additions.md Phase 7 (CQ-77): the kitchen. A count three days ago, a delivery yesterday, yesterday's
+  // supper issued and served, today's lunch planned (beef is 1 kg short; cabbage has no price yet).
+  const kitchenItems: MockKitchenItem[] = [
+    { id: "ki_mealie", name: "Mealie meal", unit: "kg", unit_price: usd("0.95"), active: true },
+    { id: "ki_beef", name: "Beef", unit: "kg", unit_price: usd("6.50"), active: true },
+    { id: "ki_oil", name: "Cooking oil", unit: "L", unit_price: usd("2.40"), active: true },
+    { id: "ki_cabbage", name: "Cabbage", unit: "each", unit_price: null, active: true },
+    { id: "ki_tea", name: "Tea leaves", unit: "pack", unit_price: usd("1.20"), active: true },
+  ];
+  const countDay = addDays(today, -3);
+  const km = (id: string, item: string, kind: MockKitchenMovement["kind"], quantity: number, date: string, at: string, note: string | null, plan: string | null = null): MockKitchenMovement => ({
+    id, item_id: item, kind, quantity, date, note, meal_plan_id: plan, recorded_by_name: "Tatenda Moyo", recorded_at: at,
+  });
+  const kitchenMovements: MockKitchenMovement[] = [
+    km("km_c_mealie", "ki_mealie", "count", 50, countDay, harareTime(countDay, "07:00"), "Opening count"),
+    km("km_c_beef", "ki_beef", "count", 4, countDay, harareTime(countDay, "07:00"), "Opening count"),
+    km("km_c_oil", "ki_oil", "count", 10, countDay, harareTime(countDay, "07:00"), "Opening count"),
+    km("km_c_cabbage", "ki_cabbage", "count", 0, countDay, harareTime(countDay, "07:00"), "Opening count"),
+    km("km_c_tea", "ki_tea", "count", 6, countDay, harareTime(countDay, "07:00"), "Opening count"),
+    km("km_r_beef", "ki_beef", "receipt", 10, yesterday, y("10:00"), "Delivery from Mbare market"),
+    km("km_r_cabbage", "ki_cabbage", "receipt", 20, yesterday, y("10:00"), "Delivery from Mbare market"),
+    km("km_i_mealie", "ki_mealie", "issue", 10, yesterday, y("16:00"), `For supper on ${yesterday}`, "mp_y_supper"),
+    km("km_i_beef", "ki_beef", "issue", 5, yesterday, y("16:00"), `For supper on ${yesterday}`, "mp_y_supper"),
+    km("km_i_oil", "ki_oil", "issue", 1, yesterday, y("16:00"), `For supper on ${yesterday}`, "mp_y_supper"),
+    km("km_i_cabbage", "ki_cabbage", "issue", 6, yesterday, y("16:00"), `For supper on ${yesterday}`, "mp_y_supper"),
+  ];
+  const stew = [{ item_id: "ki_mealie", quantity: 10 }, { item_id: "ki_beef", quantity: 5 }, { item_id: "ki_oil", quantity: 1 }, { item_id: "ki_cabbage", quantity: 6 }];
+  const kitchenMealPlans: MockMealPlan[] = [
+    {
+      id: "mp_y_supper", date: yesterday, meal: "supper", meal_label: null, visitors: 0, contractors: 0, planned_portions: 18, menu: "Sadza, beef stew and cabbage",
+      cook_name: "Mai Chipo (cook)", ingredients: stew, issued_by_name: "Tatenda Moyo", issued_at: y("16:00"),
+      // additions.md §L (CQ-85): the kitchen confirmed what the stores issued.
+      received_by_name: "Rudo Chikwanha", received_at: y("16:10"), receipt_note: null,
+      actuals: { served: 17, leftover_portions: 1, waste_kg: 0.8, reason: "One worker left early", recorded_by_name: "Rudo Chikwanha", recorded_at: y("20:00") },
+      planned_by_name: "Tatenda Moyo", created_at: y("09:00"),
+    },
+    {
+      id: "mp_today_lunch", date: today, meal: "lunch", meal_label: null, visitors: 2, contractors: 1, planned_portions: 20, menu: "Sadza, beef stew and cabbage",
+      cook_name: "Mai Chipo (cook)", ingredients: [{ item_id: "ki_mealie", quantity: 10 }, { item_id: "ki_beef", quantity: 10 }, { item_id: "ki_oil", quantity: 1 }, { item_id: "ki_cabbage", quantity: 6 }],
+      issued_by_name: null, issued_at: null, received_by_name: null, received_at: null, receipt_note: null, actuals: null, planned_by_name: "Tatenda Moyo", created_at: t("06:20"),
+    },
+  ];
+
+  // additions.md Phase 8 (CQ-78): pay terms for some of the crew (ADD-73); the rest say "Pay terms not set".
+  const termsFrom = addDays(today, -30);
+  const term = (id: string, employee: { id: string; name: string }, basis: PayTerms["basis"], rate: string, outputUnit: string | null = null): PayTerms => ({
+    id, employee, basis, rate: usd(rate), output_unit: outputUnit, effective_from: termsFrom, effective_to: null, set_by_name: "Tatenda Moyo", set_at: harareTime(termsFrom, "09:00"),
+  });
+  const payTerms: PayTerms[] = [
+    term("pt_tinashe", { id: ids.employee, name: "Tinashe Dube" }, "hourly", "2.00"),
+    term("pt_tafadzwa", { id: "usr_tafadzwa", name: "Tafadzwa Chirwa" }, "daily", "14.00"),
+    term("pt_kuda", { id: "usr_kuda", name: "Kudakwashe Marufu" }, "daily", "12.00"),
+    term("pt_takudzwa", { id: "usr_takudzwa", name: "Takudzwa Banda" }, "monthly", "300.00"),
+    term("pt_tapiwa", { id: "usr_tapiwa", name: "Tapiwa Mlambo" }, "output", "0.10", "t"),
   ];
 
   /* ---------------------------------- corrections ----------------------------------------- */
@@ -1009,10 +1162,16 @@ export function createSeed(clock: Clock): MockDb {
       equipment_id: ids.tt02, section_id: ids.sectionNorth, status: "open",
       description: "TT 02 rear left tyre flat. Kept at base for a tyre change.", reported_by_id: ids.supervisor,
       occurred_at: t("06:45"), has_photo: false,
+      // ADD-77: the recorded cause, owner and fix.
+      loss: {
+        cause: "Puncture from a sharp rock on the north haul road", affected: "TT 02 · north haul road", owner: { id: "usr_farai", name: "Farai Ncube" },
+        corrective_action: "Change the tyre and grade the haul road at the 2 km bend", expected_resolution_at: t("10:00"),
+        recorded_by_name: "Tatenda Moyo", recorded_at: t("06:55"),
+      },
     },
   ];
 
-  return {
+  const db: MockDb = {
     today,
     tenantId: ids.tenant,
     siteId: ids.site,
@@ -1035,6 +1194,14 @@ export function createSeed(clock: Clock): MockDb {
     fuelMovements,
     fuelReconHistory,
     cashRequests,
+    deliveryRecorders: {},
+    // ADD-62a: the RBZ interbank mid rate, recorded by the cashier (8 Dec 2026: 26.5594 ZWG per USD).
+    exchangeRates: [
+      {
+        id: "fx_rbz_1", date: addDays(today, -2), zwg_per_usd: "26.5594", source: "RBZ interbank mid rate (daily sheet)",
+        recorded_by_name: "Nyasha Gumbo", recorded_at: harareTime(addDays(today, -2), "09:00"),
+      },
+    ],
     budgetPlans,
     oreGradings,
     dailyPlans,
@@ -1042,6 +1209,50 @@ export function createSeed(clock: Clock): MockDb {
     stockpiles,
     tripCounts,
     washPlantRuns,
+    washPlantSettings,
+    washPlantTargets,
+    cleanProduction,
+    hireAgreements,
+    hireEntries,
+    hireMoney,
+    kitchenItems,
+    kitchenMovements,
+    kitchenMealPlans,
+    payTerms,
+    payRuns: [],
+    payAdjustments: [],
+    payPayments: [],
+    // additions.md §L: nothing refused or changed yet; the cash book waits for its opening balance.
+    splitAttempts: [],
+    amendmentPeople: {},
+    closureProposers: {},
+    obligationRaisers: {},
+    cashBookEntries: [],
+    // CQ-84: the Fuel Controller recorded each delivery's invoice price; the cashier verified the older one.
+    fuelPrices: [
+      {
+        id: "fp_open", movement_id: "fm_delivery_open", kind: "invoice", supplier: "Zuva Petroleum", reference: "ZP-5371", document_date: addDays(today, -10), usd_per_l: "1.52",
+        recorded_by_name: "Chipo Sibanda", recorded_by_id: ids.storekeeper, recorded_at: harareTime(addDays(today, -10), "11:00"),
+        verified_by_name: "Nyasha Gumbo", verified_at: harareTime(addDays(today, -9), "09:00"),
+      },
+      {
+        id: "fp_week", movement_id: "fm_delivery", kind: "invoice", supplier: "Zuva Petroleum", reference: "ZP-5498", document_date: addDays(today, -3), usd_per_l: "1.55",
+        recorded_by_name: "Chipo Sibanda", recorded_by_id: ids.storekeeper, recorded_at: harareTime(addDays(today, -3), "11:00"), verified_by_name: null, verified_at: null,
+      },
+    ],
+    fuelApprovers: {},
+    // CQ-86: the hire agreement's overtime terms, structured (clause 7).
+    hireOvertimeTerms: [
+      {
+        id: "hot_fl01", agreement_id: "hire_fl01", effective_from: addDays(today, -10), included_hours_per_day: 8, hours_basis: "chargeable", overtime_rate: null,
+        multiplier: 1.5, rounding: "half_hour", note: "From clause 7 of the agreement", recorded_by_name: "Tatenda Moyo", recorded_at: harareTime(addDays(today, -10), "08:05"),
+      },
+    ],
+    // ADD-79: the base camp point until a Site manager confirms it; Farai's look at the sky this morning.
+    siteLocation: { lat: -17.1, lon: 31.05, source: "base_camp", confirmed_by_name: null, confirmed_at: null },
+    weatherAssessments: [
+      { id: "wa_today", date: today, shift_id: shiftId, assessment: "suitable", note: "Clear sky, haul roads dry", decision: null, recorded_by_name: "Farai Ncube", recorded_at: t("06:10") },
+    ],
     cashRequesters,
     materialRecords,
     corrections,
@@ -1122,11 +1333,15 @@ export function createSeed(clock: Clock): MockDb {
     crewTasks: [
       {
         id: "tsk_north_ramp", shift_id: shiftId, section_id: ids.sectionNorth, employee: null, title: "Clear spillage at the wash-plant ramp",
+        location: null, equipment: null, starts_at: null, ends_at: null,
         created_by_name: "Farai Ncube", created_at: t("06:38"), done_at: null, done_by_name: null,
       },
       {
         id: "tsk_tinashe_grease", shift_id: shiftId, section_id: ids.sectionNorth, employee: { id: ids.employee, name: "Tinashe Dube" },
-        title: "Grease the EX 01 bucket pins at lunch", created_by_name: "Farai Ncube", created_at: t("06:39"), done_at: null, done_by_name: null,
+        title: "Grease the EX 01 bucket pins at lunch",
+        // ADD-75: a timed task with its place and machine.
+        location: "North pit (block B)", equipment: { id: ids.ex01, code: "EX 01" }, starts_at: t("12:00"), ends_at: t("12:30"),
+        created_by_name: "Farai Ncube", created_at: t("06:39"), done_at: null, done_by_name: null,
       },
     ],
     settings: {
@@ -1150,4 +1365,21 @@ export function createSeed(clock: Clock): MockDb {
     featureFlags,
     nextId: 1,
   };
+  // additions.md Phase 8 (CQ-78): this week's pay run, prepared by Tatenda and waiting for an
+  // executive. Its base pay comes from the seeded attendance and clock-ins (payroll.ts).
+  const payWeekStart = addDays(today, -6);
+  db.payRuns = [
+    {
+      id: "pr_week", period_from: payWeekStart, period_to: today, version: 1, snapshot: snapshotRun(db, payWeekStart, today),
+      prepared_by_id: "usr_tatenda", prepared_by_name: "Tatenda Moyo", prepared_at: t("06:30"), approved_by_name: null, approved_at: null,
+      history: [{ kind: "prepared", actor_name: "Tatenda Moyo", at: t("06:30"), note: null }], approvals: [],
+    },
+  ];
+  db.payAdjustments = [
+    { id: "pa_tinashe", run_id: "pr_week", employee_id: ids.employee, kind: "allowance", amount: usd("5.00"), note: "Night meal allowance", recorded_by_name: "Tatenda Moyo", recorded_at: t("06:35") },
+    { id: "pa_kuda", run_id: "pr_week", employee_id: "usr_kuda", kind: "advance", amount: usd("5.00"), note: "Advance paid on Monday", recorded_by_name: "Tatenda Moyo", recorded_at: t("06:36") },
+  ];
+  // additions.md §L (CQ-84): fuel beyond the plan in USD, oldest delivery first, as the handler values it.
+  for (const f of db.fuelRequests) f.money_check = f.plan_check && !f.plan_check.within ? moneyCheck(db, f.litres_requested) : null;
+  return db;
 }

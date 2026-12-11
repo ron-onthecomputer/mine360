@@ -148,6 +148,7 @@ def settings(database_url: str, tmp_path: Path) -> Settings:
         database_url=database_url,
         seed_demo=False,
         simulators=False,
+        weather_provider="none",
         upload_dir=tmp_path / "uploads",
     )
 

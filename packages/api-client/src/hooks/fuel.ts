@@ -1,4 +1,7 @@
 import type {
+  FuelPrice,
+  FuelPriceInput,
+  TankStockValue,
   CreateFuelCountRequest,
   CreateFuelMovementRequest,
   FuelMovement,
@@ -10,7 +13,7 @@ import type {
   PageParams,
 } from "@mine360/schemas";
 import { useQuery } from "@tanstack/react-query";
-import { createFuelCount, createFuelMovement, getFuelReconciliation, listFuelMovements, listFuelTanks } from "../endpoints/fuel";
+import { createFuelCount, createFuelMovement, getFuelReconciliation, getFuelStockValue, listFuelMovements, listFuelTanks, recordFuelPrice, verifyFuelPrice } from "../endpoints/fuel";
 import { queryKeys } from "../query-keys";
 import { invalidate, useCommand, type CommandOptions, type IdempotentVariables, type QueryOptions } from "./shared";
 
@@ -64,4 +67,29 @@ export function useCreateFuelCountMutation(options?: CommandOptions<FuelTank, Cr
       invalidate(queryClient, queryKeys.fuel.tankLists(), queryKeys.fuel.movementLists(), queryKeys.fuel.reconciliations()),
     options,
   );
+}
+
+// --- prices and stock value (additions.md §L, CQ-84) ---------------------------------------------
+
+export function useFuelStockValue(options?: QueryOptions<TankStockValue[]>) {
+  return useQuery({ ...options, queryKey: queryKeys.fuel.stockValue(), queryFn: ({ signal }) => getFuelStockValue({ signal }) });
+}
+
+const afterPrice = (queryClient: Parameters<typeof invalidate>[0]) => invalidate(queryClient, queryKeys.fuel.all(), queryKeys.fuelRequests.all());
+
+export interface FuelPriceVariables extends IdempotentVariables {
+  movementId: string;
+  body: FuelPriceInput;
+}
+
+export function useRecordFuelPriceMutation(options?: CommandOptions<FuelPrice, FuelPriceVariables>) {
+  return useCommand(({ movementId, body }, idempotencyKey) => recordFuelPrice(movementId, body, { idempotencyKey }), afterPrice, options);
+}
+
+export interface VerifyFuelPriceVariables extends IdempotentVariables {
+  priceId: string;
+}
+
+export function useVerifyFuelPriceMutation(options?: CommandOptions<FuelPrice, VerifyFuelPriceVariables>) {
+  return useCommand(({ priceId }, idempotencyKey) => verifyFuelPrice(priceId, { idempotencyKey }), afterPrice, options);
 }

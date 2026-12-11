@@ -45,8 +45,19 @@ describe("executive summary (ADD-54, ADD-56, ADD-58)", () => {
     const day = await summary(await login("boss"));
 
     expect(day.problems).toEqual([{ section: { id: "sec_north", name: "North pit" }, open: 1, critical_open: 0, resolved: 0 }]);
-    expect(day.decisions).toEqual({ budget_lines: 1, cash_requests: 2, fuel_requests: 1 });
+    expect(day.decisions).toEqual({ budget_lines: 1, cash_requests: 2, fuel_requests: 1, cash_waiting_on_others: 0, pay_runs: 1 });
     expect(day.attendance).toEqual({ present: 6, late: 1, absent: 1, leave: 0 });
+  });
+
+  it("fills steps 4 and 5 with losses, hire, kitchen and payroll from their records (additions.md Phase 10)", async () => {
+    const day = await summary(await login("boss"));
+
+    expect(day.losses).toMatchObject({ downtime_min: 0, open: 1, open_without_owner: 0 });
+    expect(day.losses.items[0]).toMatchObject({ equipment_code: "TT 02", status: "open", cause: "Puncture from a sharp rock on the north haul road", owner_name: "Farai Ncube", duration_min: null });
+    // Hire time is recorded for earlier days; the supplier's balance is to date.
+    expect(day.hire).toMatchObject({ agreements: 1, productive_h: 0, cost_incurred: usd("0.00"), balance: usd("160.00"), unverified_days: 0, other_currency: 0 });
+    expect(day.kitchen).toEqual({ meals_planned: 1, meals_served: 0, portions_planned: 20, served: 0, estimated_cost: usd("76.90"), unpriced_items: ["Cabbage"], meals_short: 1, unusual_waste_meals: 0 });
+    expect(day.payroll).toEqual({ runs_waiting: 1, due: usd("113.07"), paid: usd("0.00"), outstanding: usd("113.07"), employees_without_terms: 4 });
   });
 
   it("is for the Boss only, and checks the period", async () => {

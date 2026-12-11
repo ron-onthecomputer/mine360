@@ -20,7 +20,6 @@ import {
   CoinsIcon,
   FactoryIcon,
   FuelIcon,
-  ShieldCheckIcon,
   TriangleAlertIcon,
   TruckIcon,
   UsersIcon,
@@ -90,6 +89,7 @@ function ChartCard({
     <SectionCard
       title={title}
       icon={icon}
+      as="h3"
       description={description}
       footer={footer}
       className={cn("min-w-0", className)}
@@ -126,6 +126,8 @@ const CATEGORY_COLOUR: Record<BudgetCategory, SeriesIndex> = {
   food: 3,
   transport: 4,
   other: 5,
+  // Never a cash category (salaries are paid by pay runs); kept for completeness.
+  salaries: 5,
 };
 
 function machineParts(rows: readonly MachineDayRow[]): DonutPart[] {
@@ -180,11 +182,6 @@ export function AtAGlance({
   const gold = stage("gold_recovered");
   const processed = stage("processed");
   const stockpiled = stage("stockpiled");
-  const openProblems = s ? s.problems.reduce((n, p) => n + p.open, 0) : 0;
-  const criticalOpen = s
-    ? s.problems.reduce((n, p) => n + p.critical_open, 0)
-    : 0;
-  const resolved = s ? s.problems.reduce((n, p) => n + p.resolved, 0) : 0;
 
   const fuelDays = days.map((d) => ({
     date: d.date,
@@ -265,9 +262,9 @@ export function AtAGlance({
 
   return (
     <section aria-labelledby="at-a-glance" className="flex flex-col gap-4">
-      <h2 id="at-a-glance" className="text-lg font-medium">
+      <h3 id="at-a-glance" className="text-base font-medium">
         At a glance
-      </h2>
+      </h3>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-3">
         <KpiTile
@@ -303,14 +300,6 @@ export function AtAGlance({
               : "No fuel plan in the period"
           }
         />
-        {/* <KpiTile
-          label="Open problems"
-          icon={criticalOpen > 0 ? TriangleAlertIcon : ShieldCheckIcon}
-          tone={criticalOpen > 0 ? "warning" : "default"}
-          loading={loading}
-          value={openProblems}
-          sub={`${criticalOpen} safety stop(s) · ${resolved} resolved`}
-        /> */}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

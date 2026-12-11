@@ -71,7 +71,7 @@ export function ReportsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Reports" description="Daily, weekly and monthly figures for company directors: profit and loss, production, fuel, cash, equipment, attendance and alerts. CSV or PDF." />
+      <PageHeader title="Reports" />
       <div className="flex flex-col gap-3">
         <div role="group" aria-label="Report period" className="flex flex-wrap gap-2">
           {PRESETS.map((p) => (

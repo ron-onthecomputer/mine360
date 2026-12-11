@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.core.money import DecimalString, Money
 from app.core.types import UtcDateTime
 from app.modules.deployments.schemas import EquipmentRef
 from app.modules.planning.schemas import FuelPlanCheck
@@ -45,6 +46,70 @@ class IssueEstimate(BaseModel):
     available: bool
 
 
+class FuelPriceOut(BaseModel):
+    """CQ-84: a delivery's price from its supplier document, verified by the cashier."""
+
+    id: str
+    movement_id: str
+    kind: Literal["quotation", "invoice"]
+    supplier: str
+    reference: str
+    document_date: dt.date
+    usd_per_l: DecimalString
+    recorded_by_name: str
+    recorded_at: UtcDateTime
+    verified_by_name: str | None
+    verified_at: UtcDateTime | None
+
+
+class FuelPriceInput(BaseModel):
+    kind: Literal["quotation", "invoice"]
+    supplier: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    reference: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    document_date: dt.date
+    usd_per_l: DecimalString
+
+
+class StockLayer(BaseModel):
+    """Litres still in the tank from one delivery, oldest first, at its price (null: not recorded)."""
+
+    movement_id: str | None
+    delivered_at: UtcDateTime | None
+    supplier: str | None
+    reference: str | None
+    litres: float
+    usd_per_l: DecimalString | None
+    price_kind: Literal["quotation", "invoice"] | None
+    verified: bool
+    value: Money | None
+
+
+class TankStockValue(BaseModel):
+    tank_id: str
+    name: str
+    book_balance_l: float
+    priced_l: float
+    unpriced_l: float
+    value: Money
+    layers: list[StockLayer]
+
+
+class FuelMoneyApproval(BaseModel):
+    by_name: str
+    at: UtcDateTime
+
+
+class FuelMoneyCheck(BaseModel):
+    """CQ-84: fuel beyond the plan in USD at the oldest litres' prices; the approval limits apply."""
+
+    usd_per_l: DecimalString | None
+    value: Money | None
+    basis: list[str]
+    required: Annotated[int, Field(ge=1, le=2)]
+    limit_usd: Money
+    approvals: list[FuelMoneyApproval]
+
+
 class FuelMovementOut(BaseModel):
     id: str
     tank_id: str
@@ -59,6 +124,8 @@ class FuelMovementOut(BaseModel):
     issue_estimate: IssueEstimate | None = None
     # CQ-68 (ADD-58): an issue past the machine's fuel plan for the day, flagged for the Boss.
     beyond_plan: bool | None = None
+    # CQ-84 (additions.md §L): a delivery's prices (quotation and invoice), oldest first.
+    prices: list[FuelPriceOut] | None = None
 
 
 class CreateFuelMovementRequest(BaseModel):
@@ -73,6 +140,8 @@ class CreateFuelMovementRequest(BaseModel):
     evidence: str | None = None
     # ADD-26: the machine's tank level just after the issue (optional, improves the estimate).
     level_after_l: NonNegative | None = None
+    # CQ-84: a delivery's price from its supplier document.
+    price: FuelPriceInput | None = None
 
 
 class CreateFuelCountRequest(BaseModel):
@@ -120,6 +189,8 @@ class FuelRequestOut(BaseModel):
     received: FuelReceived | None = None
     # CQ-68 (ADD-58): the check against the machine's fuel plan for the day.
     plan_check: FuelPlanCheck | None = None
+    # CQ-84 (additions.md §L): beyond the plan, its USD value and who must approve.
+    money_check: FuelMoneyCheck | None = None
 
 
 class CreateFuelRequestRequest(BaseModel):

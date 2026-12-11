@@ -37,7 +37,6 @@ export function CamerasPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Cameras"
-        description="Camera health and the observations that need a person's decision."
         badges={items.some((c) => c.simulated) ? <SimulatedBadge /> : null}
       />
       <CameraProblemBanner cameras={items} />

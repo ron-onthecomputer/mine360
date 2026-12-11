@@ -16,7 +16,7 @@ import { isSiteWide } from "../auth";
 import { assertSection, paginate } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
 import { created, ok, type Router } from "../route";
-import type { AuthedUser, CrewAssignmentRow, MockDb, Person } from "../types";
+import type { AuthedUser, CrewAssignmentRow, MockCrewTask, MockDb, Person } from "../types";
 import { closeCheck } from "./operations";
 
 const ACTIVE = ["released", "departed", "working", "paused", "finished"];
@@ -80,7 +80,22 @@ function crewList(db: MockDb, shiftId: string, sectionId: string): CrewList {
   };
 }
 
-const taskVisibleTo = (t: CrewTask, person: Person) => person.section_ids.includes(t.section_id) && (t.employee === null || t.employee.id === person.id);
+/** ADD-75: a task's timing from the clock: untimed, scheduled, in progress, overdue or done. */
+export function taskView(t: MockCrewTask, now: Date): CrewTask {
+  const at = now.getTime();
+  const timing: CrewTask["timing"] = t.done_at
+    ? "done"
+    : !t.starts_at || !t.ends_at
+      ? "untimed"
+      : at < Date.parse(t.starts_at)
+        ? "scheduled"
+        : at < Date.parse(t.ends_at)
+          ? "in_progress"
+          : "overdue";
+  return { ...t, timing };
+}
+
+const taskVisibleTo = (t: MockCrewTask, person: Person) => person.section_ids.includes(t.section_id) && (t.employee === null || t.employee.id === person.id);
 
 /** ADD-18: every "No" in words. */
 function concernsOf(db: MockDb, shiftId: string, employeeId: string): string[] {
@@ -220,12 +235,19 @@ export function crewHandlers(r: Router): HttpHandler[] {
       const db = ctx.db();
       const shift = db.shifts.find((s) => s.id === params.id);
       if (!shift) throw notFound("Shift");
-      const tasks = db.crewTasks.filter((t) => t.shift_id === shift.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
-      if (user.person.role === "employee") return ok(tasks.filter((t) => taskVisibleTo(t, user.person)));
+      const now = ctx.clock();
+      const tasks = db.crewTasks
+        .filter((t) => t.shift_id === shift.id)
+        .sort((a, b) => (a.starts_at ?? a.created_at).localeCompare(b.starts_at ?? b.created_at) || a.created_at.localeCompare(b.created_at));
+      if (user.person.role === "employee") return ok(tasks.filter((t) => taskVisibleTo(t, user.person)).map((t) => taskView(t, now)));
       const sectionId = url.searchParams.get("section_id");
-      if (!sectionId) throw problem("VALIDATION_ERROR", "Choose a section.", [{ field: "section_id", message: "Required" }]);
+      // ADD-75: site-wide roles may list every section's tasks ("Work happening now").
+      if (!sectionId) {
+        if (!isSiteWide(user.person)) throw problem("VALIDATION_ERROR", "Choose a section.", [{ field: "section_id", message: "Required" }]);
+        return ok(tasks.map((t) => taskView(t, now)));
+      }
       assertSection(db, user, sectionId);
-      return ok(tasks.filter((t) => t.section_id === sectionId));
+      return ok(tasks.filter((t) => t.section_id === sectionId).map((t) => taskView(t, now)));
     }),
 
     r.post("/shifts/:id/tasks", { permission: "task.assign" }, ({ ctx, params, body, user }) => {
@@ -234,13 +256,38 @@ export function crewHandlers(r: Router): HttpHandler[] {
       const shift = shiftSection(db, user, params.id ?? "", input.section_id);
       const worker = input.employee_id ? crewOf(db, input.section_id).find((w) => w.id === input.employee_id) : undefined;
       if (input.employee_id && !worker) throw problem("VALIDATION_ERROR", "Choose someone in this section.", [{ field: "employee_id", message: "Not in this crew" }]);
-      const task: CrewTask = {
+      // ADD-75: both times or neither, the finish after the start.
+      if (!!input.starts_at !== !!input.ends_at) {
+        throw problem("VALIDATION_ERROR", "Give both times or neither.", [{ field: input.starts_at ? "ends_at" : "starts_at", message: "Give both the start and the finish, or neither" }]);
+      }
+      if (input.starts_at && input.ends_at && Date.parse(input.ends_at) <= Date.parse(input.starts_at)) {
+        throw problem("VALIDATION_ERROR", "The finish is before the start.", [{ field: "ends_at", message: "Must be after the start" }]);
+      }
+      let equipment: { id: string; code: string } | null = null;
+      if (input.equipment_id) {
+        const found = db.equipment.find((e) => e.id === input.equipment_id);
+        if (!found) throw problem("VALIDATION_ERROR", "Choose a machine.", [{ field: "equipment_id", message: "Unknown machine" }]);
+        equipment = { id: found.id, code: found.code };
+      }
+      // ADD-75: one worker's timed tasks never overlap (each hour counts once).
+      if (worker && input.starts_at && input.ends_at) {
+        const from = Date.parse(input.starts_at);
+        const to = Date.parse(input.ends_at);
+        const clash = db.crewTasks.find(
+          (t) => t.employee?.id === worker.id && t.starts_at && t.ends_at && !t.done_at && Date.parse(t.starts_at) < to && from < Date.parse(t.ends_at),
+        );
+        if (clash) throw problem("BOOKING_CONFLICT", `${worker.name} already has a task then.`, [{ field: "starts_at", message: `${worker.name} has "${clash.title}" at that time` }]);
+      }
+      const task: MockCrewTask = {
         id: ctx.newId("tsk"), shift_id: shift.id, section_id: input.section_id,
         employee: worker ? { id: worker.id, name: worker.name } : null, title: input.title.trim(),
+        location: input.location?.trim() || null, equipment,
+        starts_at: input.starts_at ? new Date(input.starts_at).toISOString() : null,
+        ends_at: input.ends_at ? new Date(input.ends_at).toISOString() : null,
         created_by_name: user.person.name, created_at: ctx.clock().toISOString(), done_at: null, done_by_name: null,
       };
       db.crewTasks.push(task);
-      return created(task);
+      return created(taskView(task, ctx.clock()));
     }),
 
     r.post("/tasks/:id/done", { permission: "checklist.self" }, ({ ctx, params, user }) => {
@@ -252,7 +299,7 @@ export function crewHandlers(r: Router): HttpHandler[] {
       if (task.done_at) throw problem("SEQUENCE_VIOLATION", `${task.done_by_name} already ticked this task.`);
       task.done_at = ctx.clock().toISOString();
       task.done_by_name = user.person.name;
-      return ok(task);
+      return ok(taskView(task, ctx.clock()));
     }),
 
     /* ---------------------------------- checklists (ADD-18) ---------------------------------- */

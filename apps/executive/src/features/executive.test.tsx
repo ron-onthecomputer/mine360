@@ -14,10 +14,13 @@ describe("summary (ADD-54)", () => {
   it("puts what needs the Boss first and keeps fuel figures apart", async () => {
     renderApp("/");
     await signIn("boss");
-    const attention = await screen.findByRole("region", { name: "Needs your attention" });
-    expect(within(attention).getByText("4 decision(s) wait for you")).toBeInTheDocument();
+    const decide = await screen.findByRole("region", { name: "Needs your decision" });
+    expect(await within(decide).findByText("5 decision(s) wait for you")).toBeInTheDocument();
+    // ADD-83: each request with its purpose, requester and amount.
+    const cash = await within(decide).findByRole("list", { name: "Cash requests waiting for you" });
+    expect(within(cash).getAllByRole("listitem").length).toBeGreaterThan(0);
     // ADD-58: nothing was issued beyond the plan, so nothing is flagged for it.
-    expect(within(attention).queryByText(/issued beyond the fuel plan/)).not.toBeInTheDocument();
+    expect(within(decide).queryByText(/issued beyond the fuel plan/)).not.toBeInTheDocument();
     const fuel = await card("Fuel: open the plan and forecast");
     expect(fuel).toHaveTextContent("Planned440 L");
     expect(fuel).toHaveTextContent("Issued from the store340 L");
@@ -35,8 +38,8 @@ describe("summary (ADD-54)", () => {
     expect(cash).toHaveTextContent("Still to explain$0.00");
   });
 
-  it("shows every stage by section, and a stage nobody recorded says so (INV-16)", async () => {
-    renderApp("/");
+  it("shows every stage by section on Production, and a stage nobody recorded says so (INV-16)", async () => {
+    renderApp("/production");
     await signIn("boss");
     const table = await screen.findByRole("table", { name: "Each stage by section" });
     const north = within(table).getByRole("rowheader", { name: "North pit" }).closest("tr") as HTMLElement;
@@ -63,10 +66,9 @@ describe("at a glance (charts)", () => {
     const fuel = screen.getByRole("region", { name: "Fuel issued" });
     expect(fuel).toHaveTextContent(/340\sL/);
     expect(fuel).toHaveTextContent(/of 440\sL planned \(77%\)/);
-    expect(screen.getByRole("region", { name: "Open problems" })).toHaveTextContent("0 safety stop(s) · 0 resolved");
 
-    // After the attention strip, before the detail cards.
-    const attention = screen.getByRole("region", { name: "Needs your attention" });
+    // After the decisions, before the detail cards (ADD-83).
+    const attention = screen.getByRole("region", { name: "Needs your decision" });
     const fuelDetail = await card("Fuel: open the plan and forecast");
     expect(attention.compareDocumentPosition(gold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(gold.compareDocumentPosition(fuelDetail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -105,7 +107,7 @@ describe("at a glance (charts)", () => {
     renderApp("/");
     await signIn("boss");
     await screen.findByRole("figure", { name: "Fuel per day" });
-    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent ?? "");
+    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent ?? "");
     const order = ["Fuel per day", "Cash per category", "Output per day", "Fuel per machine", "People on shift", "Machines on"].map((t) => titles.findIndex((x) => x.startsWith(t)));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -208,6 +210,23 @@ describe("decisions (ADD-59)", () => {
     await user.type(within(dialog).getByLabelText("Why is it rejected?"), "Buy from the store delivery on Monday");
     await user.click(within(dialog).getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(db().cashRequests.find((c) => c.id === "cr_north_diesel")?.state).toBe("rejected"));
+  });
+
+  it("needs two different executives above USD 2,000 and moves the first approval to 'waiting on another executive' (ADD-60/61)", async () => {
+    renderApp("/decisions");
+    const user = await signIn("boss");
+    const subject = "Diesel from the Bindura depot (store tank low)";
+    const forMe = await screen.findByRole("list", { name: "Cash requests for your decision" });
+    const item = within(forMe).getByText(`${subject}: $2,500.00`).closest("li") as HTMLElement;
+    expect(within(item).getByTestId("approval-progress")).toHaveTextContent("0 of 2 approvals");
+    expect(item).toHaveTextContent("Two different executives");
+    await user.click(within(item).getByRole("button", { name: `Approve ${subject}` }));
+    const dialog = await screen.findByRole("dialog", { name: `Approve ${subject}` });
+    await user.click(within(dialog).getByRole("button", { name: "Approve" }));
+    const waiting = await screen.findByRole("list", { name: "Cash requests waiting on another executive" });
+    expect(within(waiting).getByTestId("approval-progress")).toHaveTextContent("1 of 2 approvals");
+    expect(within(waiting).getByText(/First approval: Simba Mutasa/)).toBeInTheDocument();
+    expect(db().cashRequests.find((c) => c.id === "cr_north_diesel")?.state).toBe("requested");
   });
 
   it("decides fuel beyond the plan, and needs a connection to do so (INV-23)", async () => {

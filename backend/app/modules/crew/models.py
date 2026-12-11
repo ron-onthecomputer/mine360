@@ -55,7 +55,11 @@ class CrewTask(Base):
     """#41: a task the supervisor gives one worker or the whole crew; the worker ticks it done."""
 
     __tablename__ = "crew_tasks"
-    __table_args__ = (Index("ix_crew_tasks_shift_section", "shift_id", "section_id"),)
+    __table_args__ = (
+        Index("ix_crew_tasks_shift_section", "shift_id", "section_id"),
+        CheckConstraint("(starts_at IS NULL) = (ends_at IS NULL)", name="both_times_or_neither"),
+        CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="ends_after_start"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -65,6 +69,12 @@ class CrewTask(Base):
     employee_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     employee_name: Mapped[str | None] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
+    # ADD-75 (CQ-75): a timed task's place, machine and times; all null for an untimed task.
+    location: Mapped[str | None] = mapped_column(Text)
+    equipment_id: Mapped[str | None] = mapped_column(ForeignKey("equipment.id"))
+    equipment_code: Mapped[str | None] = mapped_column(Text)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by_name: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

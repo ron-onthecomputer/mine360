@@ -31,7 +31,9 @@ DEV_CORS_ORIGINS = [
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=BACKEND_DIR / ".env",
+        # .env.local (git-ignored) overrides .env, so a local run can use the local database while
+        # .env keeps the hosted one. Real environment variables override both.
+        env_file=(BACKEND_DIR / ".env", BACKEND_DIR / ".env.local"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -65,6 +67,11 @@ class Settings(BaseSettings):
     upload_dir: Path = BACKEND_DIR / "var" / "uploads"
     # Cost per tonne prices issued diesel at this assumed rate until invoices are linked (stated in the report).
     diesel_usd_per_l: Decimal = Decimal("1.60")
+    # ADD-60 (CQ-72, additions.md §L): cash outside the budget, and pay runs, above this total (USD) need
+    # two different executives.
+    approval_two_executives_above_usd: Decimal = Decimal("500.00")
+    # ADD-79 (CQ-79): the forecast provider, called by the server only; "none" = "Forecast unavailable".
+    weather_provider: Literal["open-meteo", "none"] = "open-meteo"
 
     @field_validator("cors_origins", mode="before")
     @classmethod

@@ -42,7 +42,7 @@ export function DelayNotesPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Delay notes" description="Note what held a machine up. Works without signal: the note is saved on this phone and sends by itself." />
+      <PageHeader title="Delay notes" />
       {isPending || (shift && deployments.isPending) ? (
         <Skeleton className="h-64 w-full" aria-label="Loading today's deployments" />
       ) : error || deployments.error ? (

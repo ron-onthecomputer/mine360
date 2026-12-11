@@ -167,7 +167,7 @@ export function AttentionPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Attention Centre" description="The issues that need your decision today: critical first, then warnings, newest first." className="pb-2" />
+      <PageHeader title="Attention Centre" className="pb-2" />
 
       {dashboard.error && !dashboard.data ? (
         <ErrorState title={problemMessage(dashboard.error).title} message={problemMessage(dashboard.error).detail} onRetry={() => void dashboard.refetch()} />

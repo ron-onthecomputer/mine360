@@ -383,6 +383,8 @@ export function computeDashboard(
     cash,
     requests_open: db.shiftRequests.filter((r) => (r.state === "open" || r.state === "escalated") && scoped(r.section_id)).length,
     problems_open: db.problemReports.filter((p) => p.status === "open" && scoped(p.section_id)).length,
+    // ADD-65 (CQ-73): deliveries recorded on site and not yet checked by a Site manager.
+    deliveries_awaiting_receipt: db.cashRequests.filter((c) => scoped(c.section_id)).flatMap((c) => c.deliveries ?? []).filter((d) => d.received === null).length,
     open_alerts: db.notifications.filter((n) => !n.acked_at && n.severity !== "info").length,
   };
 }

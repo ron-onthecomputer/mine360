@@ -43,6 +43,23 @@ export const PERMISSIONS = [
   "trip.count",
   // CONTRACT-PROPOSAL (CQ-70): ADD-59 the Executive portal's summaries.
   "executive.view",
+  // CONTRACT-PROPOSAL (CQ-73): ADD-65 "Delivered on site" and "Received" are separate steps by
+  // different people; the Site manager confirms receipt.
+  "delivery.record",
+  "delivery.receive",
+  // CONTRACT-PROPOSAL (CQ-77): ADD-71/72 the kitchen plan and kitchen stores (the Site manager records;
+  // the cook is named on the plan until a cook role is agreed).
+  "kitchen.manage",
+  // CONTRACT-PROPOSAL (CQ-78): ADD-73/74 the Site manager keeps pay terms and prepares pay runs; an
+  // executive approves them. Employees see only their own pay (GET /me/pay).
+  "pay.manage",
+  "pay.approve",
+  // CONTRACT-PROPOSAL (CQ-83): additions.md §L the cashier pays salaries from site cash.
+  "pay.pay",
+  // CONTRACT-PROPOSAL (CQ-85): additions.md §L the storekeeper receives and issues kitchen store stock;
+  // the cook confirms receipt into the kitchen and records use and meals.
+  "kitchen.stores",
+  "kitchen.cook",
   "correction.request",
   "correction.decide",
   "field_report.create",
@@ -85,4 +102,4 @@ export type Permission = z.infer<typeof Permission>;
  * Me.section_ids (403 SECTION_FORBIDDEN outside them) or to their own records.
  */
 // CONTRACT-PROPOSAL: scope per role, from the technical specification §20.1.
-export const SITE_WIDE_ROLES: readonly Role[] = ["boss", "site_manager", "storekeeper", "cashier", "guard"];
+export const SITE_WIDE_ROLES: readonly Role[] = ["boss", "site_manager", "storekeeper", "cashier", "guard", "cook"];

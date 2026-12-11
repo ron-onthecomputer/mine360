@@ -11,8 +11,9 @@ from app.modules.equipment.schemas import OperatingProfileOut
 
 DeploymentStatus = Literal["released", "departed", "working", "paused", "finished", "returned", "cancelled"]
 EventKind = Literal[
-    "released", "departed", "work_started", "paused", "resumed", "fuel_added", "finished", "returned", "cancelled"
-]
+    "released", "departed", "work_started", "paused", "resumed", "fuel_added", "finished", "returned", "cancelled",
+    "operator_changed",
+]  # fmt: skip
 TimeSource = Literal["manual", "camera", "gps", "system"]
 MeasurementStatus = Literal["measured", "not_yet_available", "not_measurable"]
 NonNegative = Annotated[float, Field(ge=0)]
@@ -112,6 +113,26 @@ class ReleaseDeploymentRequest(BaseModel):
 
 class CancelDeploymentRequest(BaseModel):
     reason: Reason  # INV-08
+
+
+class ChangeOperatorRequest(BaseModel):
+    """ADD-76 (CQ-75): a new operator takes over mid-shift; the reason is required."""
+
+    operator_id: str
+    occurred_at: UtcDateTime
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class OperatorPeriod(BaseModel):
+    """ADD-76: one operator's period on a deployment; the last one is open."""
+
+    operator: OperatorRef
+    from_: UtcDateTime = Field(alias="from", serialization_alias="from")
+    to: UtcDateTime | None
+    changed_by_name: str | None
+    reason: str | None
+
+    model_config = {"populate_by_name": True, "serialize_by_alias": True}
 
 
 class DepartDeploymentRequest(BaseModel):

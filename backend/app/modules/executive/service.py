@@ -22,12 +22,14 @@ from app.core.errors import Problem
 from app.core.money import Money, money
 from app.modules.budget.models import BudgetLine, BudgetPlan
 from app.modules.budget.service import approved_amounts
+from app.modules.cash import approvals
 from app.modules.cash.models import CashEvent, CashRequest, Receipt
 from app.modules.crew.models import CrewAssignment
 from app.modules.deployments.models import Deployment, DeploymentEvent, DeploymentSupport, OutputMeasurement, Pause
 from app.modules.deployments.service import estimates_for
 from app.modules.equipment.models import Equipment
 from app.modules.estimates.schemas import EstimateValue
+from app.modules.executive import extras
 from app.modules.executive.schemas import (
     CashWaiting,
     ExecutiveAttendance,
@@ -403,16 +405,43 @@ async def summary(
             select(BudgetLine.id).where(BudgetLine.plan_id.in_(site_plans), BudgetLine.state == "pending")
         )
     ).all()
-    waiting_cash = (
-        await session.execute(
-            select(CashRequest.id).where(CashRequest.site_id == user.site_id, CashRequest.state == "requested")
-        )
-    ).all()
-    waiting_fuel = (
-        await session.execute(
-            select(FuelRequest.id).where(FuelRequest.site_id == user.site_id, FuelRequest.state == "requested")
-        )
-    ).all()
+    # ADD-83: only requests this executive can act on now; those they approved wait on someone else.
+    requested = list(
+        (
+            await session.execute(
+                select(CashRequest).where(CashRequest.site_id == user.site_id, CashRequest.state == "requested")
+            )
+        ).scalars()
+    )
+    approved_by_me: set[str] = set()
+    if requested:
+        events = (
+            await session.execute(
+                select(CashEvent).where(
+                    CashEvent.cash_request_id.in_([r.id for r in requested]),
+                    CashEvent.kind.in_(approvals.APPROVAL_KINDS),
+                    CashEvent.actor_id == user.id,
+                )
+            )
+        ).scalars()
+        versions = {r.id: r.version for r in requested}
+        approved_by_me = {e.cash_request_id for e in events if (e.version or 1) == versions[e.cash_request_id]}
+    waiting_cash = [
+        r
+        for r in requested
+        if r.requested_by_id != user.id and r.id not in approved_by_me and not (r.approval or {}).get("blocked_reason")
+    ]
+    # additions.md §L: a fuel request this executive already approved waits on another executive.
+    waiting_fuel = [
+        r
+        for r in (
+            await session.execute(
+                select(FuelRequest).where(FuelRequest.site_id == user.site_id, FuelRequest.state == "requested")
+            )
+        ).scalars()
+        if r.requested_by_id != user.id
+        and not any(a["by_id"] == user.id for a in (r.money_check or {}).get("approvals", []))
+    ]
 
     all_cash = (
         await session.execute(
@@ -433,8 +462,17 @@ async def summary(
             present=marks["present"], late=marks["late"], absent=marks["absent"], leave=marks["leave"]
         ),
         decisions=ExecutiveDecisions(
-            budget_lines=len(pending_lines), cash_requests=len(waiting_cash), fuel_requests=len(waiting_fuel)
+            budget_lines=len(pending_lines),
+            cash_requests=len(waiting_cash),
+            fuel_requests=len(waiting_fuel),
+            cash_waiting_on_others=len(approved_by_me),
+            pay_runs=(await extras.payroll_in(session, user, date_from, date_to)).runs_waiting,
         ),
+        # additions.md Phase 10 (CQ-80): ADD-83 steps 4 and 5.
+        losses=await extras.losses(session, user, date_from, date_to, now),
+        hire=await extras.hire_in(session, user, date_from, date_to),
+        kitchen=await extras.kitchen_in(session, user, date_from, date_to),
+        payroll=await extras.payroll_in(session, user, date_from, date_to),
         notes=[
             *(["Cash totals are in USD; ZWG requests are not converted"] if zwg else []),
             "Stockpile tonnes are an estimate from the gate guard's trip counts",

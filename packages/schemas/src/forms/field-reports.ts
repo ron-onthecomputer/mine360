@@ -84,3 +84,21 @@ export const ResolveProblemForm = z.object({
   note: z.string().trim().min(3, "Say what was done to fix it").max(1000, "Keep it under 1000 characters"),
 });
 export type ResolveProblemForm = z.infer<typeof ResolveProblemForm>;
+
+/** ADD-77: the recorded cause, what it affected, who owns the fix and by when. Nothing is guessed. */
+export const ProblemLossForm = z.object({
+  cause: z.string().trim().min(3, "Say what caused it").max(300),
+  affected: z.string().trim().min(2, "Say which machine, place or process").max(200),
+  owner_id: z.string().min(1, "Choose who owns the fix"),
+  corrective_action: z.string().trim().min(3, "Say what will be done").max(500),
+  expected_resolution_at: LocalDateTime,
+});
+export type ProblemLossForm = z.infer<typeof ProblemLossForm>;
+
+/** ADD-76: hand a machine to another operator mid-shift; the reason is required. */
+export const ChangeOperatorForm = z.object({
+  operator_id: z.string().min(1, "Choose the new operator"),
+  occurred_at: LocalDateTime,
+  reason: z.string().trim().min(3, "Say why the operator changes").max(300),
+});
+export type ChangeOperatorForm = z.infer<typeof ChangeOperatorForm>;

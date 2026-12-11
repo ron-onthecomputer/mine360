@@ -2,26 +2,34 @@
 import {
   addMoney,
   compareMoney,
+  money,
   subtractMoney,
   zeroMoney,
   type BudgetCategory,
   type BudgetPlan,
   type CashBudgetCheck,
+  type CashCharge,
+  type CashLine,
   type CashRequest,
   type Money,
 } from "@mine360/schemas";
+import { assessApproval } from "./approvals";
 import { harareDate, periodLabel } from "./clock";
+import { approvedSalaries } from "./payroll";
 
 export { periodLabel };
 import { recomputeCash } from "./helpers";
 import type { MockBudgetPlan, MockContext, MockDb } from "./types";
 
-const CATEGORY: Record<BudgetCategory, string> = { fuel: "Fuel", food: "Food", parts: "Parts", ppe: "PPE", transport: "Transport", other: "Other" };
+const CATEGORY: Record<BudgetCategory, string> = { fuel: "Fuel", food: "Food", parts: "Parts", ppe: "PPE", transport: "Transport", other: "Other", salaries: "Salaries" };
 export const categoryLabel = (category: BudgetCategory) => CATEGORY[category];
 
 /** The last approved amount (an approval may lower the requested amount). */
 export function approvedAmount(request: CashRequest): Money {
-  return [...request.events].reverse().find((e) => e.kind === "approved")?.amount ?? request.amount;
+  // additions.md §L: an approved change after release adds its extra to the request's approval.
+  const extras = (request.amendments ?? []).filter((a) => a.status === "approved" || a.status === "released").reduce((sum, a) => addMoney(sum, a.extra), zeroMoney(request.amount.currency));
+  const approved = [...request.events].reverse().find((e) => e.kind === "approved")?.amount ?? subtractMoney(request.amount, extras);
+  return addMoney(approved, extras);
 }
 
 /** States in which an approval stands, so the cash counts against its budget line. */
@@ -29,6 +37,10 @@ const COUNTED: readonly CashRequest["state"][] = ["approved", "released", "parti
 
 /** Approved cash counted against a budget line. */
 export function spentOnLine(db: MockDb, lineId: string, currency: Money["currency"]): Money {
+  // additions.md §L: the salaries line is spent by approved pay runs ending within the plan's period.
+  const plan = db.budgetPlans.find((p) => p.lines.some((l) => l.id === lineId));
+  const line = plan?.lines.find((l) => l.id === lineId);
+  if (plan && line?.category === "salaries") return money(approvedSalaries(db, plan.starts_on, plan.ends_on, currency).toFixed(2), currency);
   return db.cashRequests
     .filter((c) => c.budget_check?.line_id === lineId && COUNTED.includes(c.state))
     .reduce((sum, c) => addMoney(sum, approvedAmount(c)), zeroMoney(currency));
@@ -77,6 +89,10 @@ export interface NewCash {
   category: BudgetCategory;
   requested_by: { id: string; name: string };
   requested_at: string;
+  /** ADD-62: the supplier, items and known charges (CQ-72). */
+  supplier?: string;
+  lines?: CashLine[];
+  charges?: CashCharge[];
 }
 
 /**
@@ -104,7 +120,17 @@ export function openCashRequest(ctx: MockContext, input: NewCash): CashRequest {
     receipts: [],
     category: input.category,
     budget_check: check,
+    supplier: input.supplier?.trim() || null,
+    lines: input.lines ?? null,
+    charges: input.charges ?? null,
+    version: 1,
+    approval: null,
   };
+  // The request joins the list first, so the 48-hour rule can see its neighbours (ADD-62).
+  db.cashRequests.push(request);
+  db.cashRequesters[request.id] = input.requested_by.id;
+  request.approval = assessApproval(db, request);
+  const approval = request.approval;
   if (check.within && check.starts_on && check.ends_on) {
     request.events.push({
       id: ctx.newId("ce"), kind: "approved", amount: input.amount, actor_name: "System", occurred_at: now,
@@ -114,13 +140,14 @@ export function openCashRequest(ctx: MockContext, input: NewCash): CashRequest {
     const why = check.budget
       ? `${categoryLabel(input.category)} is over budget by ${check.overrun?.amount ?? input.amount.amount} ${input.amount.currency}.`
       : `No approved ${categoryLabel(input.category)} budget for this week.`;
+    const who = approval.required === 2 ? " Needs two different executives." : "";
     db.notifications.unshift({
       id: ctx.newId("ntf"), kind: "cash_approval_needed", severity: "info", created_at: now, acked_at: null,
       title: `Cash to approve: ${input.amount.amount} ${input.amount.currency}`,
-      body: `${input.requested_by.name}: ${request.purpose}. ${why}`, link: `/cash?request=${request.id}`,
+      body: `${input.requested_by.name}: ${request.purpose}. ${why}${who}`, link: `/cash?request=${request.id}`,
     });
   }
-  db.cashRequests.push(request);
-  db.cashRequesters[request.id] = input.requested_by.id;
-  return recomputeCash(request);
+  const index = db.cashRequests.findIndex((c) => c.id === request.id);
+  db.cashRequests[index] = recomputeCash(request);
+  return db.cashRequests[index];
 }

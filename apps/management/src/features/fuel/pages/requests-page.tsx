@@ -11,6 +11,7 @@ import {
   EstimateBadge,
   fieldAria,
   FormRow,
+  FuelMoneyCheckNote,
   FuelRequestStateBadge,
   NativeSelect,
   NativeSelectOption,
@@ -92,6 +93,7 @@ function RequestCard({ request, sectionName }: { request: FuelRequest; sectionNa
       </div>
       <p>{request.reason}</p>
       <FuelPlanCheckNote request={request} />
+      <FuelMoneyCheckNote request={request} />
       <p className="text-sm text-muted-foreground">
         {sectionName(request.section_id)} · requested by {request.requested_by_name} at {formatHarare(request.requested_at)}
         {request.decided_by_name ? ` · ${request.state === "rejected" ? "rejected" : "approved"} by ${request.decided_by_name}` : ""}

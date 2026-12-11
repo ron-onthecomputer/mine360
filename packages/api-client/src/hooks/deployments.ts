@@ -1,4 +1,6 @@
 import type {
+  ChangeOperatorRequest,
+  OperatorPeriod,
   CancelDeploymentRequest,
   DepartDeploymentRequest,
   Deployment,
@@ -19,6 +21,8 @@ import type {
 import { type QueryClient, useQueries, useQuery } from "@tanstack/react-query";
 import {
   cancelDeployment,
+  changeOperator,
+  listOperatorPeriods,
   departDeployment,
   endPause,
   finishDeployment,
@@ -137,6 +141,22 @@ function useDeploymentCommand<B>(
     },
     options,
   );
+}
+
+/** ADD-76: the operator's change shows on the timeline and in the operator periods. */
+export function useChangeOperatorMutation(options?: CommandOptions<Deployment, DeploymentCommandVariables<ChangeOperatorRequest>>) {
+  return useCommand(
+    ({ deploymentId, body }, idempotencyKey) => changeOperator(deploymentId, body, { idempotencyKey }),
+    (queryClient, deployment, { deploymentId }) => {
+      queryClient.setQueryData(queryKeys.deployments.detail(deploymentId), deployment);
+      return afterLifecycleChange(queryClient, deploymentId, queryKeys.deployments.operators(deploymentId), queryKeys.crew.all());
+    },
+    options,
+  );
+}
+
+export function useOperatorPeriods(deploymentId: string, options?: QueryOptions<OperatorPeriod[]>) {
+  return useQuery({ ...options, queryKey: queryKeys.deployments.operators(deploymentId), queryFn: ({ signal }) => listOperatorPeriods(deploymentId, { signal }) });
 }
 
 /** Cancelling an undeparted release frees its bookings (INV-08). */

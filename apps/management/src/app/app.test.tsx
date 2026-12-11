@@ -30,15 +30,22 @@ describe("management app", () => {
     expect(screen.getByText(/password/i, { selector: "aside p" })).toBeInTheDocument();
   });
 
-  it("shows the navigation in the order of claude.md §6", async () => {
+  it("groups the navigation in the order of the day (ADD-84)", async () => {
     renderApp();
     await signIn("manager");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const names = within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent);
-    expect(names).toEqual([
-      "Overview", "Attention Centre", "Shift", "Deployments", "Live Map", "Equipment", "Cameras", "Project control", "Production plan", "Cash", "Fuel", "People", "Reports",
-      "Site chat", "Settings",
-    ]);
+    expect(names).toEqual(["Overview", "Plans", "Today's Work", "Expenses", "Authority Metrics", "Cameras", "GPS & Locations", "Reports", "Setup", "Attention Centre"]);
+  });
+
+  it("keeps old addresses working: the group owning the page is active and lists its pages (ADD-84)", async () => {
+    renderApp("/fuel/requests");
+    await signIn("manager");
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Authority Metrics" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Today's Work" })).not.toHaveAttribute("aria-current");
+    const bar = screen.getByRole("navigation", { name: "Authority Metrics pages" });
+    expect(within(bar).getAllByRole("link").map((l) => l.textContent)).toEqual(["Fuel requests", "Crew requests"]);
   });
 
   it("gives the Fuel Controller and the cashier only their pages (ADD-37)", async () => {
@@ -46,7 +53,8 @@ describe("management app", () => {
     await signIn("storekeeper");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const names = within(nav).getAllByRole("link").map((link) => link.getAttribute("aria-label") ?? link.textContent);
-    expect(names).toEqual(["Shift", "Deployments", "Equipment", "Fuel", "Site chat"]);
+    // additions.md §L: the Fuel Controller also keeps the kitchen stores (Plans › Kitchen, Expenses › Kitchen costs).
+    expect(names).toEqual(["Plans", "Today's Work", "Expenses", "Authority Metrics", "Reports", "Setup"]);
     // Without the Overview, the Fuel Controller lands on Fuel, not on a Shift tab.
     expect(await screen.findByRole("heading", { level: 1, name: "Fuel" })).toBeInTheDocument();
   });

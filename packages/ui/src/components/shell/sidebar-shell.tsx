@@ -5,7 +5,7 @@ import {
   PanelLeftOpenIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useRouteFocus } from "../../hooks/use-route-focus";
 import { cn } from "../../lib/utils";
 import { ThemeToggle } from "../../theme/theme-toggle";
@@ -27,6 +27,7 @@ import {
   type NavItem,
   type ShellUser,
 } from "./shared";
+import { activeNavItem } from "./nav-groups";
 
 const COLLAPSED_KEY = "mine360-sidebar-collapsed";
 
@@ -116,17 +117,20 @@ function SidebarNav({
   density: ShellDensity;
   onNavigate?: () => void;
 }) {
+  const { pathname } = useLocation();
+  // ADD-84/85: an entry may stand for a group of pages; the most precise match is the active one.
+  const active = activeNavItem(nav, pathname);
   return (
     <ul className="flex flex-col">
       {nav.map((item) => {
+        const isActive = item === active;
         const link = (
-          <NavLink
+          <Link
             to={item.to}
-            end={item.end}
             onClick={onNavigate}
             aria-label={collapsed ? item.label : undefined}
-            className={({ isActive }) =>
-              cn(
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
                 // Pills (shells are round, MASTER.md v2 §4.1). Active = dark fill, a lime marker
                 // and bold text: never colour alone.
                 "relative flex items-center gap-2 px-3 text-sm font-medium text-sidebar-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none",
@@ -134,12 +138,11 @@ function SidebarNav({
                 isActive &&
                   "bg-black font-semibold text-white before:absolute before:inset-y-2 before:left-0 before:w-1 before:bg-accent-lime hover:bg-gray-500",
                 collapsed && "justify-center px-0",
-              )
-            }
+              )}
           >
             <item.icon aria-hidden="true" className="size-5 shrink-0" />
             {collapsed ? null : <span className="truncate">{item.label}</span>}
-          </NavLink>
+          </Link>
         );
         return (
           <li key={item.to}>

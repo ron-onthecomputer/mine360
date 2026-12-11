@@ -12,6 +12,8 @@ import { formatHarare, formatMoney } from "@mine360/domain";
 import { CASH_REQUEST_STATES, CashDecisionForm, isPositiveMoney, type CashRequest, type CashRequestState } from "@mine360/schemas";
 import {
   Badge,
+  CashActivityHistory,
+  CashApprovalPanel,
   Button,
   cn,
   EmptyState,
@@ -19,6 +21,7 @@ import {
   fieldAria,
   FormRow,
   HIGHLIGHT_CLASS,
+  Input,
   NativeSelect,
   NativeSelectOption,
   NeedsConnectionButton,
@@ -42,9 +45,14 @@ import { CostsPanel, GoldSalesPanel } from "../components/costs-income";
 import { ReceiptReview } from "../components/receipt-review";
 import { MyCashPanel } from "../components/my-cash";
 import { ReturnBalance } from "../components/return-balance";
+import { ReviseCashForm } from "../components/revise-cash";
+import { ExchangeRatesPanel } from "../components/exchange-rates";
+import { DeliveriesPanel } from "../components/deliveries";
+import { AmendmentsPanel, ClosuresPanel, ObligationsPanel } from "../components/after-release";
+import { pendingAmendment } from "../lib/after-release";
 
 const STATE_LABELS: Record<CashRequestState, string> = {
-  requested: "Requested — waiting for the Boss",
+  requested: "Requested — waiting for executive approval",
   approved: "Approved — waiting for release",
   rejected: "Rejected",
   released: "Released — no receipts yet",
@@ -53,18 +61,6 @@ const STATE_LABELS: Record<CashRequestState, string> = {
   closed: "Closed",
 };
 
-const EVENT_LABELS: Record<string, string> = {
-  requested: "Requested",
-  approved: "Approved",
-  rejected: "Rejected",
-  released: "Released",
-  receipt_submitted: "Receipt submitted",
-  receipt_verified: "Receipt verified",
-  receipt_rejected: "Receipt rejected",
-  balance_returned: "Balance returned",
-  shortfall_acknowledged: "Shortfall acknowledged",
-  returned: "Balance returned",
-};
 
 type Action = CashDecisionForm["action"];
 
@@ -101,7 +97,8 @@ function cashStages(request: CashRequest): Stage[] {
 const ACTION_LABEL: Record<Action, string> = { approve: "Approve", reject: "Reject", release: "Record release", "acknowledge-shortfall": "Acknowledge shortfall" };
 
 function ActionForm({ request, action, onDone }: { request: CashRequest; action: Action; onDone: () => void }) {
-  const form = useForm<CashDecisionForm>({ resolver: zodResolver(CashDecisionForm), defaultValues: { action, note: "" } });
+  const direct = request.fulfilment === "direct_purchase";
+  const form = useForm<CashDecisionForm>({ resolver: zodResolver(CashDecisionForm), defaultValues: { action, note: "", reference: "", direct } });
   const mutation = useCashRequestActionMutation();
   const submit = useIdempotentSubmit();
   const [message, setMessage] = useState<string | null>(null);
@@ -109,7 +106,7 @@ function ActionForm({ request, action, onDone }: { request: CashRequest; action:
   const id = `cash-note-${request.id}`;
   const onSubmit = form.handleSubmit(async (v) => {
     setMessage(null);
-    const body = { note: v.note || undefined };
+    const body = { note: v.note || undefined, ...(action === "release" && v.reference ? { reference: v.reference } : {}) };
     try {
       await submit.run({ id: request.id, action, body }, (idempotencyKey) =>
         mutation.mutateAsync({ cashRequestId: request.id, action, body, idempotencyKey }),
@@ -117,11 +114,16 @@ function ActionForm({ request, action, onDone }: { request: CashRequest; action:
       toast.success(`${request.purpose}: ${ACTION_LABEL[action].toLowerCase()} saved`);
       onDone();
     } catch (error) {
-      setMessage(applyServerErrors(error, form.setError, { fields: ["note"] }).message);
+      setMessage(applyServerErrors(error, form.setError, { fields: ["note", "reference"] }).message);
     }
   });
   return (
     <form onSubmit={onSubmit} noValidate className={panelClass("well", "flex flex-col gap-3")}>
+      {action === "release" && direct ? (
+        <FormRow id={`${id}-ref`} label={`Payment reference (paid to ${request.supplier ?? "the supplier"})`} error={errors.reference?.message} hint="Bank, mobile-money or cheque reference. Paying does not mean the goods arrived.">
+          <Input autoComplete="off" {...fieldAria(`${id}-ref`, errors.reference?.message, true)} {...form.register("reference")} />
+        </FormRow>
+      ) : null}
       <FormRow id={id} label={action === "reject" ? "Why is it rejected?" : action === "acknowledge-shortfall" ? `Why is ${formatMoney(request.unexplained)} short?` : "Note (optional)"} error={errors.note?.message}>
         <Textarea rows={2} {...fieldAria(id, errors.note?.message)} {...form.register("note")} />
       </FormRow>
@@ -133,7 +135,7 @@ function ActionForm({ request, action, onDone }: { request: CashRequest; action:
       <div className="flex flex-wrap items-center gap-2">
         {/* INV-23: approvals need the server — disabled offline, "Not saved" + Retry on failure. */}
         <NeedsConnectionButton type="submit" variant={action === "reject" ? "destructive" : "default"} disabled={isSubmitting}>
-          {submit.state === "failed" ? "Not saved — Retry" : ACTION_LABEL[action]}
+          {submit.state === "failed" ? "Not saved — Retry" : action === "release" && direct ? "Record payment to supplier" : ACTION_LABEL[action]}
         </NeedsConnectionButton>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
@@ -147,8 +149,14 @@ function ActionForm({ request, action, onDone }: { request: CashRequest; action:
 function CashRequestItem({ request, sectionName, highlighted }: { request: CashRequest; sectionName: string; highlighted: boolean }) {
   const me = useMe();
   const [action, setAction] = useState<Action | null>(null);
+  const [revising, setRevising] = useState(false);
   const unexplained = isPositiveMoney(request.unexplained);
   const ownRequest = me?.name === request.requested_by_name;
+  // ADD-60/61: a second approval must come from a different executive; a blocked request cannot be approved.
+  const iApproved = Boolean(me && request.approval?.approvals.some((a) => a.by_id === me.id));
+  const blocked = request.approval?.blocked_reason ?? null;
+  const pending = pendingAmendment(request);
+  const extraToRelease = pending?.status === "approved" && ["released", "partially_accounted", "accounted"].includes(request.state) ? pending : undefined;
   return (
     <li
       id={`cash-${request.id}`}
@@ -170,6 +178,18 @@ function CashRequestItem({ request, sectionName, highlighted }: { request: CashR
         </div>
       </div>
       <BudgetCheckNote request={request} />
+      <CashApprovalPanel request={request} viewerId={me?.id} />
+      {request.fulfilment === "direct_purchase" ? (
+        <p className="text-sm">
+          <span className="font-semibold">Direct purchase</span>: paid to {request.supplier ?? "the supplier"}
+          {request.payment_reference ? `, ref ${request.payment_reference}` : ", not paid yet"}.
+        </p>
+      ) : null}
+      <DeliveriesPanel request={request} />
+      {/* additions.md §L (CQ-82): what will not arrive, what the supplier owes, and changes after release. */}
+      <ClosuresPanel request={request} />
+      <ObligationsPanel request={request} />
+      <AmendmentsPanel request={request} />
       {/* INV-17: request, release, verified receipts, returned and unexplained are distinct figures. */}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-5">
         {(
@@ -201,19 +221,10 @@ function CashRequestItem({ request, sectionName, highlighted }: { request: CashR
           ))}
         </ul>
       ) : null}
-      <details>
-        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">History ({request.events.length})</summary>
-        <ol className="flex flex-col gap-1 text-sm">
-          {request.events.map((e) => (
-            <li key={e.id}>
-              <span className="tabular-nums">{formatHarare(e.occurred_at)}</span> · {EVENT_LABELS[e.kind] ?? e.kind}
-              {e.amount ? ` ${formatMoney(e.amount)}` : ""} · {e.actor_name}
-              {e.note ? ` — "${e.note}"` : ""}
-            </li>
-          ))}
-        </ol>
-      </details>
-      {action ? (
+      <CashActivityHistory request={request} />
+      {revising ? (
+        <ReviseCashForm request={request} onDone={() => setRevising(false)} />
+      ) : action ? (
         <ActionForm request={request} action={action} onDone={() => setAction(null)} />
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -222,6 +233,10 @@ function CashRequestItem({ request, sectionName, highlighted }: { request: CashR
               {/* ADD-39: only cash over (or without) an approved budget waits here, for the Boss. */}
               {ownRequest ? (
                 <p className="text-sm text-muted-foreground">You made this request: someone else approves it.</p>
+              ) : iApproved ? (
+                <p className="text-sm text-muted-foreground">You approved this version: a different executive gives the second approval.</p>
+              ) : blocked ? (
+                <p className="text-sm text-muted-foreground">Cannot be approved until the ZWG rate is recorded.</p>
               ) : (
                 <>
                   <NeedsConnectionButton onClick={() => setAction("approve")}>Approve</NeedsConnectionButton>
@@ -232,9 +247,25 @@ function CashRequestItem({ request, sectionName, highlighted }: { request: CashR
               )}
             </RequirePermission>
           ) : null}
+          {request.state === "requested" || request.state === "approved" ? (
+            <RequirePermission perm="cash.request">
+              {/* ADD-63: a change before release makes a new version that needs fresh approval. */}
+              <NeedsConnectionButton variant="outline" onClick={() => setRevising(true)}>
+                Change request
+              </NeedsConnectionButton>
+            </RequirePermission>
+          ) : null}
           {request.state === "approved" ? (
             <RequirePermission perm="cash.release">
-              <NeedsConnectionButton onClick={() => setAction("release")}>Record release</NeedsConnectionButton>
+              <NeedsConnectionButton onClick={() => setAction("release")}>
+                {request.fulfilment === "direct_purchase" ? "Record payment to supplier" : "Record release"}
+              </NeedsConnectionButton>
+            </RequirePermission>
+          ) : null}
+          {extraToRelease ? (
+            <RequirePermission perm="cash.release">
+              {/* additions.md §L: the approved extra of a change after release. */}
+              <NeedsConnectionButton onClick={() => setAction("release")}>Release the extra {formatMoney(extraToRelease.extra)}</NeedsConnectionButton>
             </RequirePermission>
           ) : null}
           {unexplained && (request.state === "released" || request.state === "partially_accounted") ? (
@@ -266,12 +297,17 @@ export function CashPage() {
   const [params, setParams] = useSearchParams();
   const stateParam = params.get("state");
   const state = (CASH_REQUEST_STATES as readonly string[]).includes(stateParam ?? "") ? (stateParam as CashRequestState) : undefined;
-  const unexplainedOnly = params.get("filter") === "unexplained";
+  const filter = params.get("filter");
+  const unexplainedOnly = filter === "unexplained";
+  // ADD-65: deliveries on site that a Site manager has not checked yet (the dashboard count opens this).
+  const awaitingReceipt = filter === "awaiting_receipt";
   const focus = params.get("request");
   const list = useCashRequests({ state, limit: 200 });
   const sections = useSections();
   const sectionName = (id: string) => sections.data?.items.find((s) => s.id === id)?.name ?? id;
-  const items = (list.data?.items ?? []).filter((c) => !unexplainedOnly || isPositiveMoney(c.unexplained));
+  const items = (list.data?.items ?? [])
+    .filter((c) => !unexplainedOnly || isPositiveMoney(c.unexplained))
+    .filter((c) => !awaitingReceipt || c.delivery_status === "awaiting_receipt");
 
   useEffect(() => {
     if (!focus || !list.data) return;
@@ -279,7 +315,7 @@ export function CashPage() {
   }, [focus, list.data]);
 
   const setFilter = (value: string) => {
-    if (value === "unexplained") setParams({ filter: "unexplained" }, { replace: true });
+    if (value === "unexplained" || value === "awaiting_receipt") setParams({ filter: value }, { replace: true });
     else setParams(value ? { state: value } : {}, { replace: true });
   };
 
@@ -287,18 +323,19 @@ export function CashPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Cash"
-        description="Requests, approvals, releases, receipts, verification and returned balances — each kept separate. Cash within the weekly budget is approved at once; over it, the Boss decides."
       />
       <RequirePermission perm={["cash.request", "receipt.upload"]}>
         <MyCashPanel />
       </RequirePermission>
+      <ExchangeRatesPanel />
       <div className="flex flex-col gap-1">
         <label htmlFor="cash-filter" className="text-sm font-semibold">
           Show
         </label>
-        <NativeSelect id="cash-filter" className="w-80" value={unexplainedOnly ? "unexplained" : (state ?? "")} onChange={(e) => setFilter(e.target.value)}>
+        <NativeSelect id="cash-filter" className="w-80" value={unexplainedOnly || awaitingReceipt ? (filter ?? "") : (state ?? "")} onChange={(e) => setFilter(e.target.value)}>
           <NativeSelectOption value="">All requests</NativeSelectOption>
           <NativeSelectOption value="unexplained">With an unexplained balance</NativeSelectOption>
+          <NativeSelectOption value="awaiting_receipt">Delivered, waiting for receipt</NativeSelectOption>
           {CASH_REQUEST_STATES.map((s) => (
             <NativeSelectOption key={s} value={s}>
               {STATE_LABELS[s]}

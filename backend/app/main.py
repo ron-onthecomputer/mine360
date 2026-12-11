@@ -23,6 +23,7 @@ from app.modules.budget.router import router as budget_router
 from app.modules.cameras import simulator as camera_simulator
 from app.modules.cameras.router import router as cameras_router
 from app.modules.cash.router import router as cash_router
+from app.modules.cashbook.router import router as cashbook_router
 from app.modules.corrections.router import router as corrections_router
 from app.modules.crew.router import router as crew_router
 from app.modules.dashboard.router import router as dashboard_router
@@ -32,10 +33,13 @@ from app.modules.executive.router import router as executive_router
 from app.modules.field.router import router as field_router
 from app.modules.finance.router import router as finance_router
 from app.modules.fuel.router import router as fuel_router
+from app.modules.hire.router import router as hire_router
 from app.modules.identity.router import login_limiter
 from app.modules.identity.router import router as identity_router
+from app.modules.kitchen.router import router as kitchen_router
 from app.modules.notifications import alerts
 from app.modules.notifications.router import router as notifications_router
+from app.modules.payroll.router import router as payroll_router
 from app.modules.planning.router import router as planning_router
 from app.modules.platform.router import router as platform_router
 from app.modules.production.router import router as production_router
@@ -48,6 +52,8 @@ from app.modules.team.router import router as team_router
 from app.modules.telematics import simulator as gps_simulator
 from app.modules.telematics.router import router as telematics_router
 from app.modules.telematics.router import ws_router as telematics_ws_router
+from app.modules.washplant.router import router as washplant_router
+from app.modules.weather.router import router as weather_router
 
 API_PREFIX = "/api/v1"
 IDEMPOTENCY_PURGE_INTERVAL_S = 3600
@@ -149,6 +155,12 @@ def create_app(
     api.include_router(budget_router)
     api.include_router(planning_router)
     api.include_router(stockpiles_router)
+    api.include_router(washplant_router)
+    api.include_router(hire_router)
+    api.include_router(kitchen_router)
+    api.include_router(payroll_router)
+    api.include_router(weather_router)
+    api.include_router(cashbook_router)
     api.include_router(production_router)
     api.include_router(corrections_router)
     api.include_router(field_router)

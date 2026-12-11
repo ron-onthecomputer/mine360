@@ -162,7 +162,7 @@ export function CloseShiftPage() {
   const { shift, mySectionIds, sectionName, isPending, error, refetch } = useTodayShift();
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Close the shift" description="Check that everything is done, then write the handover." />
+      <PageHeader title="Close the shift" />
       {isPending ? (
         <Skeleton className="h-64 w-full" />
       ) : error ? (

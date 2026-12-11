@@ -17,11 +17,12 @@ export {
 export { deploymentTimes, nextDeploymentAction, sourceText, type DeploymentTimes, type NextAction, type PauseSpan } from "./deployment";
 export { currentShift, SHIFT_KIND_LABELS, shiftOnDate, shiftLabel } from "./shifts";
 export { harareLocalToIso, harareNowLocal, hoursBetween, isHarareLocal, isoToHarareLocal, type HarareLocal } from "./local-time";
-export { planTonnesPreview, releasePreview, type PreviewInputs, type PreviewProfile, type ReleasePreview } from "./preview";
+export { cashTotalPreview, planTonnesPreview, releasePreview, type PreviewInputs, type PreviewProfile, type ReleasePreview } from "./preview";
 export { funnelRows, STAGE_LABELS, type FunnelGapRow, type FunnelRow, type FunnelStageRow } from "./production";
 export {
   BUDGET_CATEGORY_LABELS,
   BUDGET_LINE_STATE_LABELS,
+  CASH_CHARGE_LABELS,
   EQUIPMENT_CATEGORY_LABELS,
   EXCAVATOR_TASK_LABELS,
   FUEL_REQUEST_STATE_LABELS,

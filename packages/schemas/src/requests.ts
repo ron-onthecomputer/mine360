@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, IsoDateTime, Money, PageParams } from "./common";
+import { DecimalString, Id, IsoDateTime, Money, PageParams } from "./common";
 import { EquipmentRef } from "./deployments";
 import { PersonRef } from "./attendance";
 import { FuelPlanCheck } from "./planning";
@@ -14,6 +14,16 @@ import { FuelPlanCheck } from "./planning";
  * (POST /fuel/movements), and the supervisor confirms the litres received and how long they
  * should last. A request is never a ledger line (INV-18).
  */
+export const FuelMoneyCheck = z.object({
+  usd_per_l: DecimalString.nullable(),
+  value: Money.nullable(),
+  basis: z.array(z.string()),
+  required: z.number().int().min(1).max(2),
+  limit_usd: Money,
+  approvals: z.array(z.object({ by_name: z.string(), at: IsoDateTime })),
+});
+export type FuelMoneyCheck = z.infer<typeof FuelMoneyCheck>;
+
 export const FUEL_REQUEST_STATES = ["requested", "approved", "rejected", "received"] as const;
 export const FuelRequestState = z.enum(FUEL_REQUEST_STATES);
 export type FuelRequestState = z.infer<typeof FuelRequestState>;
@@ -46,6 +56,9 @@ export const FuelRequest = z.object({
   // CONTRACT-PROPOSAL (CQ-68): ADD-58 the check against the machine's fuel plan for the day. Within
   // it the System approves at once; beyond it the Boss decides.
   plan_check: FuelPlanCheck.nullish(),
+  // CONTRACT-PROPOSAL (CQ-84): additions.md §L beyond the plan, its USD value at the oldest litres'
+  // prices and the approval limits (two executives above the limit, or with no complete price).
+  money_check: FuelMoneyCheck.nullish(),
 });
 export type FuelRequest = z.infer<typeof FuelRequest>;
 

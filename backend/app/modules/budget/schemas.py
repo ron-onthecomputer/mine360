@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.money import Currency, Money
 from app.core.types import UtcDateTime
 
-BudgetCategory = Literal["fuel", "food", "parts", "ppe", "transport", "other"]
+BudgetCategory = Literal["fuel", "food", "parts", "ppe", "transport", "other", "salaries"]
 BudgetLineState = Literal["pending", "approved", "rejected"]
 BUDGET_MAX_DAYS = 31
 

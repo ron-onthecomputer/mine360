@@ -11,7 +11,7 @@ import {
   useIdempotentSubmit,
 } from "@mine360/api-client";
 import { RequirePermission } from "@mine360/auth";
-import { formatHarare } from "@mine360/domain";
+import { formatHarare, harareLocalToIso } from "@mine360/domain";
 import { CrewAssignForm, CrewTaskForm, type CrewRow } from "@mine360/schemas";
 import {
   Badge,
@@ -38,6 +38,8 @@ import {
 import { CalendarXIcon, CircleCheckIcon, CircleDashedIcon, ClipboardListIcon, ListTodoIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { TaskTimingBadge } from "../components/task-timing";
+import { taskWhereWhen } from "../lib/task";
 import { useTodayShift } from "../../shared/hooks/use-today-shift";
 
 const ATTENDANCE_WORDS = { present: "Present", late: "Late", absent: "Absent", leave: "On leave" } as const;
@@ -193,19 +195,28 @@ function CrewListPanel({ shiftId, sectionId, sectionName }: { shiftId: string; s
 function TasksPanel({ shiftId, sectionId, sectionName }: { shiftId: string; sectionId: string; sectionName: string }) {
   const tasks = useCrewTasks(shiftId, sectionId);
   const crew = useCrewList(shiftId, sectionId);
-  const form = useForm<CrewTaskForm>({ resolver: zodResolver(CrewTaskForm), defaultValues: { employee_id: "", title: "" } });
+  const machines = useEquipmentList({ limit: 200 });
+  const form = useForm<CrewTaskForm>({ resolver: zodResolver(CrewTaskForm), defaultValues: { employee_id: "", title: "", location: "", equipment_id: "", starts_at: "", ends_at: "" } });
   const { errors, isSubmitting } = form.formState;
   const mutation = useCreateCrewTaskMutation();
   const submit = useIdempotentSubmit();
   const onSubmit = form.handleSubmit(async (v) => {
-    const body = { section_id: sectionId, title: v.title, ...(v.employee_id ? { employee_id: v.employee_id } : {}) };
+    const body = {
+      section_id: sectionId,
+      title: v.title,
+      ...(v.employee_id ? { employee_id: v.employee_id } : {}),
+      ...(v.location?.trim() ? { location: v.location.trim() } : {}),
+      ...(v.equipment_id ? { equipment_id: v.equipment_id } : {}),
+      // ADD-75: a timed task sends both times (Harare local → UTC).
+      ...(v.starts_at && v.ends_at ? { starts_at: harareLocalToIso(v.starts_at), ends_at: harareLocalToIso(v.ends_at) } : {}),
+    };
     try {
       await submit.run({ shiftId, body }, (idempotencyKey) => mutation.mutateAsync({ shiftId, body, idempotencyKey }));
       toast.success("Task given");
-      form.reset({ employee_id: v.employee_id, title: "" });
+      form.reset({ employee_id: v.employee_id, title: "", location: "", equipment_id: "", starts_at: "", ends_at: "" });
       submit.reset();
     } catch (error) {
-      applyServerErrors(error, form.setError, { fields: ["employee_id", "title"] });
+      applyServerErrors(error, form.setError, { fields: ["employee_id", "title", "location", "equipment_id", "starts_at", "ends_at"] });
     }
   });
   const items = tasks.data ?? [];
@@ -216,7 +227,7 @@ function TasksPanel({ shiftId, sectionId, sectionName }: { shiftId: string; sect
         {sectionName} tasks
       </h2>
       <RequirePermission perm="task.assign">
-        <form onSubmit={onSubmit} noValidate aria-label="Give a task" className="grid gap-3 sm:grid-cols-[14rem_1fr_auto] sm:items-end">
+        <form onSubmit={onSubmit} noValidate aria-label="Give a task" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[14rem_1fr_1fr_10rem] lg:items-end">
           <FormRow id="task-for" label="For" error={errors.employee_id?.message}>
             <NativeSelect className="w-full" {...fieldAria("task-for", errors.employee_id?.message)} {...form.register("employee_id")}>
               <NativeSelectOption value="">The whole crew</NativeSelectOption>
@@ -229,6 +240,25 @@ function TasksPanel({ shiftId, sectionId, sectionName }: { shiftId: string; sect
           </FormRow>
           <FormRow id="task-title" label="Task" error={errors.title?.message}>
             <Input {...fieldAria("task-title", errors.title?.message)} {...form.register("title")} />
+          </FormRow>
+          <FormRow id="task-where" label="Where (optional)" error={errors.location?.message}>
+            <Input autoComplete="off" {...fieldAria("task-where", errors.location?.message)} {...form.register("location")} />
+          </FormRow>
+          <FormRow id="task-machine" label="Machine (optional)" error={errors.equipment_id?.message}>
+            <NativeSelect className="w-full" {...fieldAria("task-machine", errors.equipment_id?.message)} {...form.register("equipment_id")}>
+              <NativeSelectOption value="">No machine</NativeSelectOption>
+              {(machines.data?.items ?? []).map((m) => (
+                <NativeSelectOption key={m.id} value={m.id}>
+                  {m.code}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </FormRow>
+          <FormRow id="task-start" label="Starts (optional)" error={errors.starts_at?.message}>
+            <Input type="datetime-local" {...fieldAria("task-start", errors.starts_at?.message)} {...form.register("starts_at")} />
+          </FormRow>
+          <FormRow id="task-end" label="Finishes (optional)" error={errors.ends_at?.message}>
+            <Input type="datetime-local" {...fieldAria("task-end", errors.ends_at?.message)} {...form.register("ends_at")} />
           </FormRow>
           <NeedsConnectionButton type="submit" disabled={isSubmitting}>
             Give task
@@ -245,21 +275,12 @@ function TasksPanel({ shiftId, sectionId, sectionName }: { shiftId: string; sect
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="flex flex-col">
                 <span className="font-semibold">{t.title}</span>
+                {taskWhereWhen(t) ? <span className="text-sm">{taskWhereWhen(t)}</span> : null}
                 <span className="text-sm text-muted-foreground">
                   {t.employee ? `For ${t.employee.name}` : "For the whole crew"} · given by {t.created_by_name} at {formatHarare(t.created_at, "time")}
                 </span>
               </span>
-              {t.done_at ? (
-                <Badge variant="success">
-                  <CircleCheckIcon aria-hidden="true" />
-                  Done by {t.done_by_name} at {formatHarare(t.done_at, "time")}
-                </Badge>
-              ) : (
-                <Badge variant="outline">
-                  <CircleDashedIcon aria-hidden="true" />
-                  Not done yet
-                </Badge>
-              )}
+              <TaskTimingBadge task={t} />
             </li>
           ))}
         </ul>
@@ -275,7 +296,6 @@ export function CrewPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Crew list and tasks"
-        description="Give every present worker a machine or a job, confirm the list, and give tasks. Workers confirm their assignment and tick their tasks on their phones."
       />
       {isPending ? (
         <Skeleton className="h-64 w-full" />

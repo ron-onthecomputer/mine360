@@ -118,7 +118,7 @@ describe("Tasks from the supervisor (#41)", () => {
     const user = await signIn("employee");
     const tasks = await screen.findByRole("region", { name: /Tasks for today/ });
     expect(within(tasks).getAllByText("From Farai Ncube").length).toBe(2);
-    await user.click(within(tasks).getByRole("button", { name: "Done: Grease the EX 01 bucket pins at lunch" }));
+    await user.click(within(tasks).getByRole("button", { name: "Done: Grease the EX 01 bucket pins at lunch (12:00–12:30, North pit (block B), EX 01)" }));
     await waitFor(() => expect(mockApi.runtime.db().crewTasks.find((t) => t.id === "tsk_tinashe_grease")).toMatchObject({ done_by_name: "Tinashe Dube" }));
   });
 });

@@ -47,6 +47,7 @@ from .models import (
 )
 from .schemas import (
     CancelDeploymentRequest,
+    ChangeOperatorRequest,
     DepartDeploymentRequest,
     DeploymentEventOut,
     DeploymentOut,
@@ -55,6 +56,7 @@ from .schemas import (
     FinishDeploymentRequest,
     FuelAddedRequest,
     OccurredAtRequest,
+    OperatorPeriod,
     OperatorRef,
     PauseOut,
     RecordMeasurementRequest,
@@ -307,6 +309,118 @@ async def get_deployment(session: AsyncSession, user: AuthUser, deployment_id: s
 async def timeline(session: AsyncSession, user: AuthUser, deployment_id: str) -> list[DeploymentEventOut]:
     deployment = await find_deployment(session, user, deployment_id)
     return [event_view(e) for e in await _events(session, deployment.id)]
+
+
+def _periods(deployment: Deployment, events: Sequence[DeploymentEvent]) -> list[OperatorPeriod]:
+    """ADD-76: each operator's period from the release and the operator_changed events. The original
+    operator is the first change's "from" (or the deployment's operator when nobody changed)."""
+    released = next((e.occurred_at for e in events if e.kind == "released"), deployment.planned_start_at)
+    changes = [e for e in events if e.kind == "operator_changed"]
+    first = (
+        OperatorRef.model_validate(changes[0].payload["from"])
+        if changes
+        else OperatorRef(id=deployment.operator_id, name=deployment.operator_name)
+    )
+    periods = [OperatorPeriod(operator=first, from_=released, to=None, changed_by_name=None, reason=None)]
+    for e in changes:
+        periods[-1].to = e.occurred_at
+        periods.append(
+            OperatorPeriod(
+                operator=OperatorRef.model_validate(e.payload["to"]), from_=e.occurred_at, to=None,
+                changed_by_name=e.reported_by_name, reason=e.payload.get("reason"),
+            )
+        )  # fmt: skip
+    return periods
+
+
+async def operator_periods(session: AsyncSession, user: AuthUser, deployment_id: str) -> list[OperatorPeriod]:
+    deployment = await find_deployment(session, user, deployment_id)
+    return _periods(deployment, await _events(session, deployment.id))
+
+
+async def change_operator(
+    session: AsyncSession, user: AuthUser, deployment_id: str, body: ChangeOperatorRequest, *, now: datetime,
+    app: str | None,
+) -> DeploymentOut:  # fmt: skip
+    """ADD-76: a new operator takes over mid-shift. The original operator and the handover time stay
+    (an operator_changed event); nothing earlier in the history is rewritten (INV-01/02)."""
+    deployment = await _for_action(session, user, deployment_id)
+    _require_status(deployment, ("released", "departed", "working", "paused"), "change the operator")
+    _assert_not_future(now, body.occurred_at, "occurred_at")
+    periods = _periods(deployment, await _events(session, deployment.id))
+    _not_before(body.occurred_at, periods[-1].from_, "the last operator change" if len(periods) > 1 else "the release")
+    operator = await session.get(User, body.operator_id)
+    if operator is None or operator.role != "employee" or operator.site_id != user.site_id:
+        raise Problem("VALIDATION_ERROR", "No such operator.", [("operator_id", "No such operator")])
+    if operator.id == deployment.operator_id:
+        raise Problem(
+            "VALIDATION_ERROR",
+            "That is the current operator.",
+            [("operator_id", f"{operator.name} already operates it")],
+        )
+    # INV-06: the new operator must not be booked on another active deployment.
+    holder = (
+        await session.execute(
+            select(Deployment)
+            .join(Booking, Booking.deployment_id == Deployment.id)
+            .where(
+                Booking.active.is_(True),
+                Booking.resource_type == "operator",
+                Booking.resource_id == operator.id,
+                Deployment.id != deployment.id,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if holder is not None:
+        message = (
+            f"{operator.name} is in deployment {holder.id} ({holder.primary_equipment_code}, {holder.status}) "
+            "until it returns"
+        )
+        raise Problem("BOOKING_CONFLICT", message, [("operator_id", message)])
+    old = (
+        await session.execute(
+            select(Booking).where(
+                Booking.deployment_id == deployment.id,
+                Booking.resource_type == "operator",
+                Booking.active.is_(True),
+            )
+        )
+    ).scalars()
+    for booking in old:
+        lower = booking.period.lower
+        booking.period = Range(lower, max(body.occurred_at, lower) if lower else body.occurred_at, bounds="[)")
+        booking.active = False
+    await session.flush()
+    session.add(
+        Booking(
+            id=new_id(), deployment_id=deployment.id, resource_type="operator", resource_id=operator.id,
+            period=Range(body.occurred_at, None, bounds="[)"), active=True,
+        )
+    )  # fmt: skip
+    payload = {
+        "from": {"id": deployment.operator_id, "name": deployment.operator_name},
+        "to": {"id": operator.id, "name": operator.name},
+        "reason": body.reason,
+    }
+    _add_event(session, deployment, "operator_changed", body.occurred_at, user, now, payload)
+    deployment.operator_id = operator.id
+    deployment.operator_name = operator.name
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        if _EXCLUSION_CONSTRAINT not in str(exc.orig):
+            raise
+        await session.rollback()
+        raise Problem(
+            "BOOKING_CONFLICT",
+            "Another release booked this operator a moment ago. Reload and try again.",
+            [FieldError(field="operator_id", message="Booked by another release just now")],
+        ) from None
+    view = await deployment_view(session, deployment)
+    _audit(session, user, deployment, "operator_change", now, app, payload)
+    await session.flush()
+    return view
 
 
 async def estimates_for(session: AsyncSession, deployment: Deployment, now: datetime) -> DeploymentEstimates:

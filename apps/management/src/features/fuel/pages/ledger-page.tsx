@@ -21,6 +21,7 @@ import {
 import { ArrowDownToLineIcon, ArrowUpFromLineIcon, ClipboardCheckIcon, ScaleIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { CountForm } from "../components/count-form";
+import { DeliveryPrices, StockValue } from "../components/fuel-prices";
 import { MovementForm } from "../components/movement-form";
 import { TankCard } from "../components/tank-cards";
 
@@ -162,6 +163,18 @@ export function LedgerPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* additions.md §L (CQ-84): what the fuel cost, oldest delivery first. */}
+      <section aria-labelledby="prices-title" className="flex flex-col gap-3">
+        <h2 id="prices-title" className="text-lg font-medium">
+          Diesel prices and stock value
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Fuel leaves each tank oldest delivery first, at that delivery's price. The Fuel Controller records each delivery's quotation or invoice; the cashier checks it against the document.
+        </p>
+        <StockValue />
+        <DeliveryPrices deliveries={(movements.data?.items ?? []).filter((m) => m.kind === "delivery")} />
       </section>
 
       <section aria-labelledby="ledger-title" className="flex flex-col gap-3">

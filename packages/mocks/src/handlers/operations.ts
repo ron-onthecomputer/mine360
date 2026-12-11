@@ -18,6 +18,7 @@ import {
   FuelReceivedRequest,
   FuelRequestDecisionRequest,
   PRESTART_ITEMS,
+  RecordProblemLossRequest,
   ResolveProblemReportRequest,
   PERMISSIONS,
   ROLES,
@@ -39,6 +40,7 @@ import {
   type ShiftRequestKind,
   type BudgetCategory,
 } from "@mine360/schemas";
+import { moneyCheck } from "../fuel-pricing";
 import type { HttpHandler } from "msw/http";
 import { isSiteWide } from "../auth";
 import { flagEnabled, periodFilter, periodOrToday } from "../helpers";
@@ -46,6 +48,13 @@ import { addMinutes, harareDate, harareDayBounds } from "../clock";
 import { computeDashboard } from "../dashboard";
 import { harareClock } from "./deployments";
 import { currentShiftOf } from "./shifts";
+import type { MockCrewTask } from "../types";
+
+/** ADD-75: "Grease the bucket pins (12:00–12:30, North pit, EX 01)"; an untimed task is just its title. */
+export function taskLabel(t: MockCrewTask): string {
+  const parts = [t.starts_at && t.ends_at ? `${harareClock(t.starts_at)}–${harareClock(t.ends_at)}` : null, t.location, t.equipment?.code].filter(Boolean);
+  return parts.length > 0 ? `${t.title} (${parts.join(", ")})` : t.title;
+}
 import { computeEstimates } from "../estimates";
 import { assertSection, byNewest, canSeeDeployment, canSeeSection, paginate, personName } from "../helpers";
 import { notFound, parseBody, problem } from "../problems";
@@ -91,6 +100,9 @@ function problemReportView(db: MockDb, row: MockDb["problemReports"][number]): P
     resolved_by_name: row.resolved_by_name ?? null,
     resolved_at: row.resolved_at ?? null,
     resolution_note: row.resolution_note ?? null,
+    loss: row.loss ?? null,
+    // ADD-77: whole minutes from when it happened to when it was resolved; null while open.
+    duration_min: row.resolved_at ? Math.max(0, Math.floor((Date.parse(row.resolved_at) - Date.parse(row.occurred_at)) / 60_000)) : null,
   };
 }
 
@@ -211,7 +223,7 @@ function myDay(db: MockDb, user: AuthedUser, now: Date): MyDay {
   }
   for (const t of crewTasks.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     tasks.push({
-      key: `task_${t.id}`, label: t.title, done: t.done_at !== null, id: t.id, assigned_by_name: t.created_by_name,
+      key: `task_${t.id}`, label: taskLabel(t), done: t.done_at !== null, id: t.id, assigned_by_name: t.created_by_name,
       done_at: t.done_at, done_by_name: t.done_by_name,
     });
   }
@@ -452,6 +464,8 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         decision_note: check.within ? `Within the day's fuel plan (${machine.code}: ${check.planned_l} L planned, ${check.committed_l} L already issued or approved)` : null,
         received: null,
         plan_check: check,
+        // additions.md §L (CQ-84): beyond the plan, its USD value (oldest delivery first) and the limits.
+        money_check: check.within ? null : moneyCheck(db, input.litres),
       };
       db.fuelRequests.unshift(row);
       if (input.low_fuel) {
@@ -459,7 +473,9 @@ export function operationsHandlers(r: Router): HttpHandler[] {
       }
       if (!check.within) {
         const why = check.planned_l === null ? `${machine.code} has no fuel planned for today` : `${check.over_l} L beyond ${machine.code}'s plan of ${check.planned_l} L`;
-        notify(ctx, "fuel_beyond_plan", "warning", `Fuel to approve: ${input.litres} L for ${machine.code}`, `${user.person.name}: ${row.reason}. ${why}.`, "/fuel/requests");
+        const worth = row.money_check?.value ? ` Worth USD ${row.money_check.value.amount}.` : " No complete price recorded.";
+        const two = row.money_check?.required === 2 ? " Needs two different executives." : "";
+        notify(ctx, "fuel_beyond_plan", "warning", `Fuel to approve: ${input.litres} L for ${machine.code}`, `${user.person.name}: ${row.reason}. ${why}.${worth}${two}`, "/fuel/requests");
       }
       const { requested_by_id: _by, ...view } = row;
       return created(view);
@@ -475,6 +491,18 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         if (row.state !== "requested") throw problem("SEQUENCE_VIOLATION", `This request is already ${row.state}.`);
         if (action === "reject" && !input.note?.trim()) {
           throw problem("VALIDATION_ERROR", "Say why the request is rejected.", [{ field: "note", message: "A reason is required" }]);
+        }
+        if (action === "approve" && row.money_check) {
+          // additions.md §L: above the limit (or with no complete price) two different executives approve.
+          const given = db.fuelApprovers[row.id] ?? [];
+          if (given.includes(user.person.id)) throw problem("APPROVAL_ALREADY_GIVEN", "You approved this request: a different executive gives the second.");
+          db.fuelApprovers[row.id] = [...given, user.person.id];
+          row.money_check = { ...row.money_check, approvals: [...row.money_check.approvals, { by_name: user.person.name, at: ctx.clock().toISOString() }] };
+          if (row.money_check.approvals.length < row.money_check.required) {
+            notify(ctx, "fuel_second_approval_needed", "info", `Fuel: second approval needed for ${row.equipment.code}`, `${row.litres_requested} L. First approved by ${user.person.name}; a different executive must approve.`, "/decisions");
+            const { requested_by_id: _by, ...pending } = row;
+            return ok(pending);
+          }
         }
         row.state = action === "approve" ? "approved" : "rejected";
         row.decided_by_name = user.person.name;
@@ -818,6 +846,27 @@ export function operationsHandlers(r: Router): HttpHandler[] {
         db.safetyAcks.push({ user_id: user.person.id, version: input.version, acknowledged_at: ctx.clock().toISOString() });
       }
       return ok(safetyView(db, user.person.id));
+    }),
+
+    // ADD-77: the recorded cause, what it affected, who owns the fix and by when. Recording again
+    // replaces it; nothing is filled in by the server (causes and owners are never guessed).
+    r.post("/problem-reports/:id/loss", { permission: "problem.resolve" }, ({ ctx, params, body, user }) => {
+      const db = ctx.db();
+      const input = parseBody(RecordProblemLossRequest, body);
+      const row = db.problemReports.find((p) => p.id === params.id);
+      if (!row) throw notFound("Problem report");
+      if (row.section_id) assertSection(db, user, row.section_id);
+      const owner = db.people.find((p) => p.id === input.owner_id && !p.deleted);
+      if (!owner) throw problem("VALIDATION_ERROR", "No such person.", [{ field: "owner_id", message: "No such person" }]);
+      if (Date.parse(input.expected_resolution_at) < Date.parse(row.occurred_at)) {
+        throw problem("VALIDATION_ERROR", "Cannot be resolved before it happened.", [{ field: "expected_resolution_at", message: "Cannot be before the problem" }]);
+      }
+      row.loss = {
+        cause: input.cause.trim(), affected: input.affected.trim(), owner: { id: owner.id, name: owner.name },
+        corrective_action: input.corrective_action.trim(), expected_resolution_at: new Date(input.expected_resolution_at).toISOString(),
+        recorded_by_name: user.person.name, recorded_at: ctx.clock().toISOString(),
+      };
+      return ok(problemReportView(db, row));
     }),
 
     r.post("/problem-reports/:id/resolve", { permission: "problem.resolve" }, ({ ctx, params, body, user }) => {
